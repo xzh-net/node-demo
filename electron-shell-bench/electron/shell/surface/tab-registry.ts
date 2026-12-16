@@ -1,0 +1,126 @@
+// 标签注册表（主进程权威状态，决议 D1 + 状态镜像模式 §5.6）：
+// - 纯数据 + 发布回调，不依赖 Electron——可在 node 环境直测
+// - 每次变更 revision++ 并推整包 TabsSnapshot，渲染端只镜像
+// - feature 标签不可关闭、由启动时播种；web 标签受 maxTabs 上限约束
+
+import type { TabRecord, TabsSnapshot } from '../../../shared/tab.ts';
+
+export interface FeatureSeed {
+  id: string;
+  route: string;
+  title: string;
+}
+
+export interface TabRegistryDeps {
+  /** 状态变更发布（createShell 接到 tabs:state 事件） */
+  publish(snapshot: TabsSnapshot): void;
+  /** 标签上限（来自 settings.browser.maxTabs，每次创建时现取） */
+  maxTabs(): number;
+}
+
+export class TabRegistry {
+  private tabs: TabRecord[] = [];
+  private activeId: string | null = null;
+  private revision = 0;
+  private webCounter = 0;
+  private readonly deps: TabRegistryDeps;
+
+  constructor(deps: TabRegistryDeps) {
+    this.deps = deps;
+  }
+
+  /** 启动时播种 feature 标签（幂等：已有同 id 则跳过）。 */
+  seedFeatures(seeds: readonly FeatureSeed[]): void {
+    for (const seed of seeds) {
+      if (this.tabs.some(tab => tab.id === seed.id)) continue;
+      this.tabs.push({
+        id: seed.id,
+        kind: 'feature',
+        route: seed.route,
+        title: seed.title,
+        closeable: false,
+      });
+    }
+    if (this.activeId === null && this.tabs.length > 0) {
+      this.activeId = this.tabs[0].id;
+    }
+    this.publish();
+  }
+
+  snapshot(): TabsSnapshot {
+    return {
+      tabs: this.tabs.map(tab => ({ ...tab })),
+      activeId: this.activeId,
+      revision: this.revision,
+    };
+  }
+
+  get(id: string): TabRecord | undefined {
+    const found = this.tabs.find(tab => tab.id === id);
+    return found ? { ...found } : undefined;
+  }
+
+  active(): TabRecord | null {
+    return this.activeId ? this.get(this.activeId) ?? null : null;
+  }
+
+  count(): number {
+    return this.tabs.length;
+  }
+
+  /** 创建 web 标签；超限抛错（经 defineHandler 变成脱敏后的 IPC 错误）。 */
+  create(url: string): TabRecord {
+    const limit = this.deps.maxTabs();
+    if (this.tabs.filter(tab => tab.kind === 'web').length >= limit) {
+      throw new Error(`标签数量已达上限（${limit} 个），请先关闭部分标签`);
+    }
+    this.webCounter += 1;
+    const tab: TabRecord = {
+      id: `web-${this.webCounter}`,
+      kind: 'web',
+      url,
+      title: url,
+      closeable: true,
+      loading: true,
+      canGoBack: false,
+      canGoForward: false,
+    };
+    this.tabs.push(tab);
+    this.publish();
+    return { ...tab };
+  }
+
+  /** 关闭标签；feature 标签被忽略（返回 false）。关闭激活标签时自动切到剩余第一个。 */
+  close(id: string): boolean {
+    const index = this.tabs.findIndex(tab => tab.id === id);
+    if (index === -1) return false;
+    if (!this.tabs[index].closeable) return false;
+
+    this.tabs.splice(index, 1);
+    if (this.activeId === id) {
+      this.activeId = this.tabs[0]?.id ?? null;
+    }
+    this.publish();
+    return true;
+  }
+
+  activate(id: string): boolean {
+    if (!this.tabs.some(tab => tab.id === id)) return false;
+    this.activeId = id;
+    this.publish();
+    return true;
+  }
+
+  /** 局部更新（导航状态、标题、加载态），字段缺失不动。 */
+  update(id: string, patch: Partial<TabRecord>): void {
+    const tab = this.tabs.find(item => item.id === id);
+    if (!tab) return;
+    Object.assign(tab, patch);
+    this.publish();
+  }
+
+  private publish(): void {
+    this.revision += 1;
+    this.deps.publish(this.snapshot());
+  }
+}

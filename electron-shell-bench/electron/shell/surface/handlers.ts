@@ -1,0 +1,105 @@
+// 标签与导航域的 IPC 注册（壳内置；业务不覆盖这些通道）。
+// 流程约定：任何注册表变更后都调用 host.sync(snapshot) 让视图跟随，
+// 视图事件再回灌 registry.update → 推送 → 渲染端镜像（§5.6 单向数据流）。
+
+import type { AppSettings } from '../../../shared/settings.ts';
+import type { TabRegistry } from './tab-registry.ts';
+import type { TabHost } from './tab-host.ts';
+import { normalizeAddress } from './browser-nav.ts';
+import { defineHandler } from '../ipc/define-handler.ts';
+import { nonEmptyStr, obj } from '../ipc/validate.ts';
+
+export interface SurfaceDeps {
+  registry: TabRegistry;
+  /** host 在主窗口创建后才存在（IPC 只可能来自已加载的渲染端，天然晚于窗口） */
+  getHost(): TabHost | null;
+  getSettings(): AppSettings;
+}
+
+export function registerSurfaceHandlers(deps: SurfaceDeps): void {
+  const { registry } = deps;
+
+  const syncHost = (): void => {
+    deps.getHost()?.sync(registry.snapshot());
+  };
+
+  defineHandler('tabs:get', () => registry.snapshot());
+
+  defineHandler('tabs:open', ([request]) => {
+    const payload = obj(request ?? {}, '打开标签参数');
+    const rawUrl = payload.url !== undefined ? nonEmptyStr(payload.url, '标签地址') : undefined;
+    const url = normalizeAddress(rawUrl ?? deps.getSettings().browser.homepage);
+    if (!url) throw new Error('标签地址无效');
+
+    const tab = registry.create(url);
+    deps.getHost()?.ensureView(tab);
+    registry.activate(tab.id);
+    syncHost();
+    return tab;
+  });
+
+  defineHandler('tabs:close', ([request]) => {
+    const payload = obj(request ?? {}, '关闭标签参数');
+    const tabId = nonEmptyStr(payload.tabId, '标签编号');
+    if (!registry.close(tabId)) {
+      // feature 标签不可关；不存在的 id 也走这里（不泄露额外信息）
+      if (!registry.get(tabId)) throw new Error('标签不存在');
+      return { ok: true } as const; // feature 标签：忽略而非报错
+    }
+    deps.getHost()?.destroy(tabId);
+    syncHost();
+    return { ok: true } as const;
+  });
+
+  defineHandler('tabs:activate', ([request]) => {
+    const payload = obj(request ?? {}, '切换标签参数');
+    const tabId = nonEmptyStr(payload.tabId, '标签编号');
+    if (!registry.activate(tabId)) throw new Error('标签不存在');
+    syncHost();
+    return { ok: true } as const;
+  });
+
+  defineHandler('browser:navigate', ([request]) => {
+    const payload = obj(request ?? {}, '导航参数');
+    const url = normalizeAddress(nonEmptyStr(payload.url, '地址'));
+    if (!url) throw new Error('地址无效（仅支持 http/https）');
+
+    const active = registry.active();
+    if (active && active.kind === 'web') {
+      const view = deps.getHost()?.getActiveView(active.id);
+      if (view) {
+        registry.update(active.id, { url, loading: true });
+        void view.webContents.loadURL(url);
+        return { ok: true as const, tabId: active.id };
+      }
+    }
+
+    // 在 feature 页输入地址 = 开新标签（浏览器惯例）
+    const tab = registry.create(url);
+    deps.getHost()?.ensureView(tab);
+    registry.activate(tab.id);
+    syncHost();
+    return { ok: true as const, tabId: tab.id };
+  });
+
+  defineHandler('browser:back', () => {
+    const view = deps.getHost()?.getActiveView(registry.active()?.id ?? null);
+    if (!view || !view.webContents.navigationHistory.canGoBack()) return { ok: false };
+    view.webContents.navigationHistory.goBack();
+    return { ok: true };
+  });
+
+  defineHandler('browser:forward', () => {
+    const view = deps.getHost()?.getActiveView(registry.active()?.id ?? null);
+    if (!view || !view.webContents.navigationHistory.canGoForward()) return { ok: false };
+    view.webContents.navigationHistory.goForward();
+    return { ok: true };
+  });
+
+  defineHandler('browser:reload', () => {
+    const view = deps.getHost()?.getActiveView(registry.active()?.id ?? null);
+    if (!view) throw new Error('当前没有可刷新的标签');
+    view.webContents.reload();
+    return { ok: true } as const;
+  });
+}

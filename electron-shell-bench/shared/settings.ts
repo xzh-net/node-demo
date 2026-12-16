@@ -1,0 +1,140 @@
+// 设置（AppSettings）：分区 schema + sanitize（信任边界）。
+// 策略是"净化即迁移"——不维护版本化 migration 框架：
+// 未知字段丢弃、越界回落、坏枚举回默认、遗留旧值在 coerce 过程中顺手改写。
+// 这样磁盘上的任何历史状态都能被一次性拉回合法形状。
+
+import { asEnum, asBool, asNonEmptyString, clampNumber } from './coerce.ts';
+
+export const SETTINGS_VERSION = 1 as const;
+
+const THEMES = ['light', 'dark', 'system'] as const;
+const CLOSE_BEHAVIORS = ['exit', 'tray'] as const;
+
+export type Theme = (typeof THEMES)[number];
+export type CloseBehavior = (typeof CLOSE_BEHAVIORS)[number];
+
+export interface AppSettings {
+  version: typeof SETTINGS_VERSION;
+  appearance: {
+    theme: Theme;
+  };
+  window: {
+    closeBehavior: CloseBehavior;
+  };
+  update: {
+    /** 启动时自动检查更新（仍受 updateFeed 约束，无 feed 恒 disabled） */
+    autoCheck: boolean;
+  };
+  browser: {
+    /** 新标签页默认地址（仅 http/https） */
+    homepage: string;
+    /** 标签数量上限（tab-registry 强制执行） */
+    maxTabs: number;
+  };
+  shortcuts: {
+    /** 新建标签页快捷键（渲染端本地处理） */
+    newTab: string;
+  };
+}
+
+/** 补丁刻意只深一层：业务只能按分区浅合并，编译器会拒绝合并不了的深补丁。 */
+export type SettingsPatch = {
+  version?: typeof SETTINGS_VERSION;
+  appearance?: Partial<AppSettings['appearance']>;
+  window?: Partial<AppSettings['window']>;
+  update?: Partial<AppSettings['update']>;
+  browser?: Partial<AppSettings['browser']>;
+  shortcuts?: Partial<AppSettings['shortcuts']>;
+};
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  version: SETTINGS_VERSION,
+  appearance: { theme: 'system' },
+  window: { closeBehavior: 'exit' },
+  update: { autoCheck: true },
+  browser: { homepage: 'https://example.com/', maxTabs: 12 },
+  shortcuts: { newTab: 'Ctrl+T' },
+};
+
+/** 设置页分类标识（壳标准件；业务经 createShell 的 settingsSections 追加）。 */
+export type SettingsSectionId = 'appearance' | 'window' | 'update' | 'browser' | 'shortcuts';
+
+export const SHELL_SECTIONS: ReadonlyArray<{ id: SettingsSectionId; label: string }> = [
+  { id: 'appearance', label: '外观' },
+  { id: 'window', label: '窗口' },
+  { id: 'update', label: '更新' },
+  { id: 'browser', label: '浏览器' },
+  { id: 'shortcuts', label: '快捷键' },
+];
+
+/** 固定 chrome 三行（标题栏/标签栏/地址栏）的总高度——
+ * 渲染端行高与主进程 WebContentsView 的 y 偏移都以它为准（单位 px）。 */
+export const CHROME_HEIGHT = 108;
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+/** 首页地址净化：只认 http/https，非法一律回落。 */
+function asHomepage(input: unknown, fallback: string): string {
+  if (typeof input !== 'string') return fallback;
+  try {
+    const url = new URL(input.trim());
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return fallback;
+    return url.toString();
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * 任意输入 → 合法 AppSettings。
+ * @param input 来自磁盘或 IPC 的不可信数据
+ * @param base 回落基准（默认 DEFAULT_SETTINGS）
+ */
+export function sanitizeSettings(input: unknown, base: AppSettings = DEFAULT_SETTINGS): AppSettings {
+  const root = asRecord(input);
+  const appearance = asRecord(root.appearance);
+  const windowSection = asRecord(root.window);
+  const updateSection = asRecord(root.update);
+  const browserSection = asRecord(root.browser);
+  const shortcutSection = asRecord(root.shortcuts);
+
+  // 遗留值迁移：早期草稿用过 auto / quit，这里顺手改写为现行枚举。
+  const themeRaw = appearance.theme === 'auto' ? 'system' : appearance.theme;
+  const closeRaw = windowSection.closeBehavior === 'quit' ? 'exit' : windowSection.closeBehavior;
+
+  return {
+    version: SETTINGS_VERSION,
+    appearance: {
+      theme: asEnum(themeRaw, THEMES, base.appearance.theme),
+    },
+    window: {
+      closeBehavior: asEnum(closeRaw, CLOSE_BEHAVIORS, base.window.closeBehavior),
+    },
+    update: {
+      autoCheck: asBool(updateSection.autoCheck, base.update.autoCheck),
+    },
+    browser: {
+      homepage: asHomepage(browserSection.homepage, base.browser.homepage),
+      maxTabs: clampNumber(browserSection.maxTabs, 1, 30, base.browser.maxTabs),
+    },
+    shortcuts: {
+      newTab: asNonEmptyString(shortcutSection.newTab, base.shortcuts.newTab).slice(0, 32),
+    },
+  };
+}
+
+/** 把补丁按分区浅合并到基准上（只合并补丁里出现的分区；合并结果仍过 sanitize）。 */
+export function mergeSettingsPatch(base: AppSettings, patch: SettingsPatch): AppSettings {
+  return {
+    version: SETTINGS_VERSION,
+    appearance: { ...base.appearance, ...(patch.appearance ?? {}) },
+    window: { ...base.window, ...(patch.window ?? {}) },
+    update: { ...base.update, ...(patch.update ?? {}) },
+    browser: { ...base.browser, ...(patch.browser ?? {}) },
+    shortcuts: { ...base.shortcuts, ...(patch.shortcuts ?? {}) },
+  };
+}

@@ -1,0 +1,66 @@
+// 标签/窗口状态镜像（§5.6 单向数据流）：
+// 主进程 tab-registry 是权威，渲染端只存最新快照 + 薄 action（invoke 后
+// 等权威推送回填，不自己猜状态）。revision 用于丢弃乱序的旧快照。
+
+import { create } from 'zustand';
+import type { TabRecord, TabsSnapshot } from '../../../shared/tab.ts';
+
+interface ShellState {
+  tabs: TabRecord[];
+  activeId: string | null;
+  revision: number;
+  maximized: boolean;
+
+  applySnapshot(snapshot: TabsSnapshot): void;
+  setMaximized(maximized: boolean): void;
+
+  openTab(url?: string): Promise<void>;
+  closeTab(tabId: string): Promise<void>;
+  activateTab(tabId: string): Promise<void>;
+  navigate(url: string): Promise<void>;
+  back(): Promise<void>;
+  forward(): Promise<void>;
+  reload(): Promise<void>;
+}
+
+export const useShellStore = create<ShellState>((set, get) => ({
+  tabs: [],
+  activeId: null,
+  revision: -1,
+  maximized: false,
+
+  applySnapshot(snapshot) {
+    if (snapshot.revision < get().revision) return; // 丢弃过期快照
+    set({ tabs: snapshot.tabs, activeId: snapshot.activeId, revision: snapshot.revision });
+  },
+  setMaximized(maximized) {
+    set({ maximized });
+  },
+
+  async openTab(url) {
+    await window.shellbench.invoke('tabs:open', url !== undefined ? { url } : {});
+  },
+  async closeTab(tabId) {
+    await window.shellbench.invoke('tabs:close', { tabId });
+  },
+  async activateTab(tabId) {
+    if (get().activeId === tabId) return;
+    await window.shellbench.invoke('tabs:activate', { tabId });
+  },
+  async navigate(url) {
+    await window.shellbench.invoke('browser:navigate', { url });
+  },
+  async back() {
+    await window.shellbench.invoke('browser:back');
+  },
+  async forward() {
+    await window.shellbench.invoke('browser:forward');
+  },
+  async reload() {
+    await window.shellbench.invoke('browser:reload');
+  },
+}));
+
+export function selectActiveTab(state: ShellState): TabRecord | null {
+  return state.tabs.find(tab => tab.id === state.activeId) ?? null;
+}

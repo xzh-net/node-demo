@@ -1,0 +1,14 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+  /* 无边框窗口（frame:false）：整条标题栏可拖拽移动窗口，
+     交互元素（导航、按钮）用 no-drag 豁免 */
+  .drag-region {
+    -webkit-app-region: drag;
+  }
+  .no-drag {
+    -webkit-app-region: no-drag;
+  }
+}

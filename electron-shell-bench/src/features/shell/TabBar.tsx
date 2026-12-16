@@ -1,0 +1,104 @@
+// 标签栏（决议 D1 混合模型的渲染端）：
+// feature 标签 → 切 hash 路由 + 激活注册表项；web 标签 → 激活（视图由主进程切换）。
+// 激活态永远以主进程快照（activeId）为准，不在本地猜。
+
+import type { TabRecord } from '../../../shared/tab.ts';
+import { useShellStore } from './store.ts';
+
+function Favicon({ tab }: { tab: TabRecord }) {
+  if (tab.kind === 'feature') {
+    return (
+      <span className="flex h-3.5 w-3.5 items-center justify-center rounded bg-slate-300 text-[9px] font-bold text-slate-600 dark:bg-slate-600 dark:text-slate-200">
+        {tab.title.slice(0, 1)}
+      </span>
+    );
+  }
+  // web 标签不引外部 favicon（CSP img-src 'self'），用地址首字母占位
+  return (
+    <span className="flex h-3.5 w-3.5 items-center justify-center rounded bg-sky-100 text-[9px] font-bold text-sky-700 dark:bg-sky-900 dark:text-sky-300">
+      {(tab.url ?? 'w').replace(/^https?:\/\//, '').slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+export function TabBar() {
+  const tabs = useShellStore(state => state.tabs);
+  const activeId = useShellStore(state => state.activeId);
+  const activateTab = useShellStore(state => state.activateTab);
+  const closeTab = useShellStore(state => state.closeTab);
+  const openTab = useShellStore(state => state.openTab);
+
+  const handleActivate = (tab: TabRecord): void => {
+    if (tab.kind === 'feature') {
+      // 双保险：设置 hash（渲染内容）+ 激活注册表（隐藏 web 视图）。
+      // hash 已相同时不会触发 hashchange，所以 activate 必须显式调用。
+      if (window.location.hash !== tab.route) window.location.hash = tab.route ?? '#/';
+      void activateTab(tab.id);
+      return;
+    }
+    void activateTab(tab.id);
+  };
+
+  const handleError = (action: () => Promise<void>): void => {
+    void action().catch((error: unknown) => {
+      console.error('[shellbench] 标签操作失败：', error);
+      window.alert(String(error).replace(/^Error:\s*/, ''));
+    });
+  };
+
+  return (
+    <div
+      className="flex h-full items-end gap-1 overflow-x-auto border-b border-slate-200 bg-slate-100 px-2 pt-1 dark:border-slate-700 dark:bg-slate-900"
+      data-testid="tab-bar"
+    >
+      {tabs.map(tab => {
+        const active = tab.id === activeId;
+        return (
+          <div
+            key={tab.id}
+            role="tab"
+            tabIndex={0}
+            aria-selected={active}
+            className={`group flex h-7 max-w-48 min-w-28 cursor-pointer items-center gap-1.5 rounded-t-md border border-b-0 px-2.5 text-xs transition-colors ${
+              active
+                ? 'border-slate-200 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100'
+                : 'border-transparent text-slate-500 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800/60'
+            }`}
+            onClick={() => handleActivate(tab)}
+            onKeyDown={event => {
+              if (event.key === 'Enter' || event.key === ' ') handleActivate(tab);
+            }}
+          >
+            <Favicon tab={tab} />
+            <span className="truncate">{tab.title}</span>
+            {tab.loading && (
+              <span className="h-2 w-2 shrink-0 animate-spin rounded-full border border-slate-400 border-t-transparent" />
+            )}
+            {tab.closeable && (
+              <button
+                type="button"
+                aria-label={`关闭 ${tab.title}`}
+                className="ml-auto flex h-4 w-4 shrink-0 items-center justify-center rounded text-slate-400 opacity-0 hover:bg-slate-300 hover:text-slate-700 group-hover:opacity-100 dark:hover:bg-slate-600 dark:hover:text-slate-200"
+                onClick={event => {
+                  event.stopPropagation();
+                  handleError(() => closeTab(tab.id));
+                }}
+              >
+                ×
+              </button>
+            )}
+          </div>
+        );
+      })}
+
+      <button
+        type="button"
+        aria-label="新建标签页"
+        className="mb-0.5 flex h-6 w-7 shrink-0 items-center justify-center rounded text-slate-500 hover:bg-slate-200 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+        onClick={() => handleError(() => openTab())}
+      >
+        +
+      </button>
+    </div>
+  );
+}
