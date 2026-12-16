@@ -39,7 +39,12 @@ export function installAppMenu(): void {
       submenu: [
         { role: 'reload', label: '重新加载' },
         { role: 'forceReload', label: '强制重新加载' },
-        { role: 'toggleDevTools', label: '开发者工具' },
+        // devtools 条目仅 dev 构建存在：生产不占 Ctrl+Shift+I 加速器（方案甲"生产零占用"）。
+        // 刻意不给 F12 加速器——F12 由渲染端 keydown 独占（可自动化验证），
+        // 菜单若绑 F12 会先于渲染端吃掉按键，两条路径互相打架。
+        ...(app.isPackaged
+          ? []
+          : [{ role: 'toggleDevTools' as const, label: '开发者工具' }]),
         { type: 'separator' },
         { role: 'zoomIn', label: '放大' },
         { role: 'zoomOut', label: '缩小' },

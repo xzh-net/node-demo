@@ -4,7 +4,7 @@
 // 运行时同源用途：preload 用 INVOKE_CHANNELS / EVENT_CHANNELS 做 allowlist。
 
 export const CHANNELS = {
-  app: ['app:info', 'app:ping'],
+  app: ['app:info', 'app:ping', 'app:toggle-devtools'],
   settings: ['settings:get', 'settings:update'],
   window: ['window:minimize', 'window:maximize', 'window:close', 'window:is-maximized'],
   tabs: ['tabs:get', 'tabs:open', 'tabs:close', 'tabs:activate'],

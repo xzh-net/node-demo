@@ -159,6 +159,17 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     // 主进程侧自省
     const version = await app.evaluate(({ app: electronApp }) => electronApp.getVersion());
     expect(version).toBe('0.1.0');
+
+    // F12 开关开发者工具（dev 专属，方案甲：渲染端 keydown → app:toggle-devtools；
+    // 生产按 packaged 双重把关不挂监听——回归见 App.tsx 与 shell/index.ts）
+    const devtoolsOpened = () =>
+      app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().some(candidate => candidate.webContents.isDevToolsOpened()),
+      );
+    await window.keyboard.press('F12');
+    await expect.poll(devtoolsOpened).toBe(true);
+    await window.keyboard.press('F12');
+    await expect.poll(devtoolsOpened).toBe(false);
   } finally {
     await app.close();
   }

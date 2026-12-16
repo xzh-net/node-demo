@@ -74,6 +74,16 @@ describe('sanitizeSettings（信任边界）', () => {
       DEFAULT_SETTINGS.browser.maxTabs,
     );
   });
+
+  it('保留键兜底：绕过 UI 写入 F12 也回落默认', () => {
+    expect(sanitizeSettings({ shortcuts: { newTab: 'F12' } }).shortcuts.newTab).toBe(
+      DEFAULT_SETTINGS.shortcuts.newTab,
+    );
+    expect(
+      sanitizeSettings({ shortcuts: { newTab: 'ctrl+shift+i' } }).shortcuts.newTab,
+    ).toBe(DEFAULT_SETTINGS.shortcuts.newTab);
+    expect(sanitizeSettings({ shortcuts: { newTab: 'Ctrl+G' } }).shortcuts.newTab).toBe('Ctrl+G');
+  });
 });
 
 describe('mergeSettingsPatch（分区浅合并）', () => {

@@ -4,6 +4,7 @@
 // 这样磁盘上的任何历史状态都能被一次性拉回合法形状。
 
 import { asEnum, asBool, asNonEmptyString, clampNumber } from './coerce.ts';
+import { isReservedShortcut } from './shortcuts.ts';
 
 export const SETTINGS_VERSION = 1 as const;
 
@@ -105,6 +106,7 @@ export function sanitizeSettings(input: unknown, base: AppSettings = DEFAULT_SET
   // 遗留值迁移：早期草稿用过 auto / quit，这里顺手改写为现行枚举。
   const themeRaw = appearance.theme === 'auto' ? 'system' : appearance.theme;
   const closeRaw = windowSection.closeBehavior === 'quit' ? 'exit' : windowSection.closeBehavior;
+  const newTab = asNonEmptyString(shortcutSection.newTab, base.shortcuts.newTab).slice(0, 32);
 
   return {
     version: SETTINGS_VERSION,
@@ -122,7 +124,8 @@ export function sanitizeSettings(input: unknown, base: AppSettings = DEFAULT_SET
       maxTabs: clampNumber(browserSection.maxTabs, 1, 30, base.browser.maxTabs),
     },
     shortcuts: {
-      newTab: asNonEmptyString(shortcutSection.newTab, base.shortcuts.newTab).slice(0, 32),
+      // 兜底：即使绕过 UI 直接改磁盘/IPC，保留键也回落默认（UI 录制时已先行拒绝）
+      newTab: isReservedShortcut(newTab) ? base.shortcuts.newTab : newTab,
     },
   };
 }

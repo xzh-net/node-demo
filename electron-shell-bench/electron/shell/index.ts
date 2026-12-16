@@ -125,9 +125,23 @@ export function createShell(config: ShellConfig): ShellHandle {
     electron: process.versions.electron ?? '',
     chrome: process.versions.chrome ?? '',
     node: process.versions.node,
+    packaged: app.isPackaged,
   }));
 
   defineHandler('app:ping', ([sentAt]) => ({ echo: sentAt, serverTime: Date.now() }));
+
+  // dev 专属：F12（渲染端 keydown → 此通道）。生产双重把关：
+  // 渲染端按 app:info.packaged 不挂监听 + 这里 isPackaged 直接拒绝（深度防御）。
+  defineHandler('app:toggle-devtools', () => {
+    const window = mainWindow;
+    if (app.isPackaged || !window || window.isDestroyed()) return { open: false };
+    if (window.webContents.isDevToolsOpened()) {
+      window.webContents.closeDevTools();
+      return { open: false };
+    }
+    window.webContents.openDevTools();
+    return { open: true };
+  });
 
   registerSettingsHandlers(store, broadcastSettings, config.settingsSections ?? []);
 

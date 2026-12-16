@@ -52,6 +52,7 @@
 3. `src/features/settings/controls.tsx` 用对应控件（text/number/bool/enum/shortcut 五种）
 4. `src/features/settings/settingsCatalog.ts` 登记搜索条目（**新控件必须登记**，否则搜不到）
 5. 单测：`shared/settings.test.ts` 补 sanitize/merge 用例
+6. 涉及快捷键的设置：先查 `shared/shortcuts.ts` 的 `RESERVED_SHORTCUTS`（壳保留键位，如 devtools 的 F12 / Ctrl+Shift+I），UI 录制拒绝 + sanitize 兜底回落，两层都要
 
 ## 7. 测试
 
@@ -82,4 +83,5 @@ npx tsc -b && npx eslint . && npx vitest run && npm run build && npx playwright 
 - 单实例锁按 **setName 之后、setPath 之后** 的 userData 判定——环境变量覆盖必须在取锁前
 - Electron 二进制/electron-builder 工具下载走 npmmirror（`ELECTRON_MIRROR`、`ELECTRON_BUILDER_BINARIES_MIRROR`）
 - 菜单加速器会抢走渲染端 keydown——应用级快捷键（Ctrl+T）不进菜单，在渲染端处理
+- devtools 快捷键只在 dev 生效：F12 走渲染端 keydown → `app:toggle-devtools`（合成键盘事件到不了 `before-input-event`，只有渲染端路径可被 e2e 验证），Ctrl+Shift+I 走菜单 role（生产版菜单摘除该条 = 零占用）；保留键在 `RESERVED_SHORTCUTS` 登记并在录制时拒绝
 - splash 会先于主窗口出现——e2e 的 `firstWindow()` 不可用

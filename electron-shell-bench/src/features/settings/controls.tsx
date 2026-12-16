@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { isReservedShortcut } from '../../../shared/shortcuts.ts';
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
@@ -164,7 +165,9 @@ export function EnumControl<T extends string>({
   );
 }
 
-/** 快捷键录制：点击进入录制态，按下组合键提交，Esc 取消。 */
+/** 快捷键录制：点击进入录制态，按下组合键提交，Esc 取消。
+ *  壳保留键位（F12 / Ctrl+Shift+I，见 shared/shortcuts.ts）在此拒绝并提示——
+ *  冲突在录入时暴露，而不是运行时被 devtools 静默吃掉。 */
 export function ShortcutControl({
   label,
   hint,
@@ -177,6 +180,7 @@ export function ShortcutControl({
   onCommit(value: string): void;
 }) {
   const [listening, setListening] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -198,6 +202,12 @@ export function ShortcutControl({
       parts.push(event.key.length === 1 ? event.key.toUpperCase() : event.key);
       const combo = parts.join('+');
       setListening(false);
+
+      if (isReservedShortcut(combo)) {
+        setError(`「${combo}」被壳保留（开发者工具），请换其他键位`);
+        return;
+      }
+      setError(null);
       if (combo !== value) onCommit(combo);
     };
     window.addEventListener('keydown', onKeyDown, true);
@@ -206,18 +216,21 @@ export function ShortcutControl({
 
   return (
     <Row label={label} hint={hint}>
-      <button
-        ref={buttonRef}
-        type="button"
-        className={`h-8 min-w-32 rounded border px-3 font-mono text-xs transition-colors ${
-          listening
-            ? 'border-sky-500 bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300'
-            : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300'
-        }`}
-        onClick={() => setListening(current => !current)}
-      >
-        {listening ? '按下组合键…（Esc 取消）' : value}
-      </button>
+      <div className="flex flex-col items-end gap-1">
+        <button
+          ref={buttonRef}
+          type="button"
+          className={`h-8 min-w-32 rounded border px-3 font-mono text-xs transition-colors ${
+            listening
+              ? 'border-sky-500 bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300'
+              : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300'
+          }`}
+          onClick={() => setListening(current => !current)}
+        >
+          {listening ? '按下组合键…（Esc 取消）' : value}
+        </button>
+        {error && <span className="max-w-56 text-right text-xs text-red-500">{error}</span>}
+      </div>
     </Row>
   );
 }

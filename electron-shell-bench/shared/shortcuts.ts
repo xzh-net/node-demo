@@ -51,3 +51,25 @@ export function matchesShortcut(event: ShortcutLikeEvent, combo: string): boolea
     eventKey === comboKey
   );
 }
+
+// ── 壳保留键位（方案甲）──
+// devtools 快捷键由壳占用（仅 dev 构建生效）；设置页录制用户快捷键时必须
+// 拒绝这些键位——冲突在录入时暴露，而不是运行时被壳无声吃掉。
+export const RESERVED_SHORTCUTS: readonly string[] = ['F12', 'Ctrl+Shift+I'];
+
+/** 结构化比较（顺序/大小写不敏感）：'ctrl+shift+i' 与 'Ctrl+Shift+I' 等价。 */
+export function isReservedShortcut(combo: string): boolean {
+  const parsed = parseShortcut(combo);
+  if (!parsed) return false;
+  return RESERVED_SHORTCUTS.some(reserved => {
+    const target = parseShortcut(reserved);
+    if (!target) return false;
+    return (
+      parsed.ctrl === target.ctrl &&
+      parsed.meta === target.meta &&
+      parsed.alt === target.alt &&
+      parsed.shift === target.shift &&
+      parsed.key.toLowerCase() === target.key.toLowerCase()
+    );
+  });
+}

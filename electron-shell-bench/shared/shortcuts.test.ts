@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchesShortcut, parseShortcut } from './shortcuts.ts';
+import { isReservedShortcut, matchesShortcut, parseShortcut } from './shortcuts.ts';
 
 const keyEvent = (
   key: string,
@@ -54,5 +54,26 @@ describe('matchesShortcut', () => {
   it('非法组合串永不匹配', () => {
     expect(matchesShortcut(keyEvent('t', { ctrlKey: true }), '')).toBe(false);
     expect(matchesShortcut(keyEvent('t', { ctrlKey: true }), 'Ctrl+')).toBe(false);
+  });
+});
+
+describe('isReservedShortcut（壳保留键位，方案甲）', () => {
+  it('F12 与 Ctrl+Shift+I 被保留（含大小写/顺序等价形式）', () => {
+    expect(isReservedShortcut('F12')).toBe(true);
+    expect(isReservedShortcut('f12')).toBe(true);
+    expect(isReservedShortcut('Ctrl+Shift+I')).toBe(true);
+    expect(isReservedShortcut('shift+ctrl+i')).toBe(true);
+  });
+
+  it('普通键位不被保留', () => {
+    expect(isReservedShortcut('Ctrl+T')).toBe(false);
+    expect(isReservedShortcut('Ctrl+Shift+T')).toBe(false);
+    expect(isReservedShortcut('F11')).toBe(false);
+    expect(isReservedShortcut('Alt+F4')).toBe(false);
+  });
+
+  it('非法串不算保留（走各自的校验路径）', () => {
+    expect(isReservedShortcut('')).toBe(false);
+    expect(isReservedShortcut('Shift')).toBe(false);
   });
 });

@@ -12,6 +12,8 @@ export interface AppInfo {
   electron: string;
   chrome: string;
   node: string;
+  /** 打包态判定：渲染端据此决定是否挂 F12 等 dev 专属键位（生产零占用） */
+  packaged: boolean;
 }
 
 /** settings:get 的载荷：设置本体 + 分区列表（壳分区 + 业务注入分区，含展示名）。 */
@@ -24,6 +26,8 @@ export interface IpcMap {
   'app:info': { args: []; result: AppInfo };
   // ping 用于渲染端测量 IPC 往返延迟：回显入参并附主进程时钟。
   'app:ping': { args: [sentAt: number]; result: { echo: number; serverTime: number } };
+  // dev 专属：切换开发者工具（主进程按 isPackaged 二次把关，生产恒 { open: false }）
+  'app:toggle-devtools': { args: []; result: { open: boolean } };
   'settings:get': { args: []; result: SettingsPayload };
   'settings:update': { args: [patch: SettingsPatch]; result: SettingsPayload };
 
