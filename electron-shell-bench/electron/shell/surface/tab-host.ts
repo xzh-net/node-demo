@@ -6,6 +6,7 @@
 
 import { WebContentsView, type BrowserWindow, type WebContents } from 'electron';
 import type { TabRecord, TabsSnapshot } from '../../../shared/tab.ts';
+import { logWarn } from '../logging.ts';
 import { openExternalSafely } from '../safe-open.ts';
 import type { TabRegistry } from './tab-registry.ts';
 
@@ -114,14 +115,25 @@ export class TabHost {
     }
   }
 
-  /** 关闭并移除标签视图。 */
+  /** 关闭并移除标签视图。
+   *  两个上下文：tabs:close（窗口存活，完整拆除）与窗口 closed（视图已随窗口
+   *  销毁，只清池）——'closed' 时 Electron 已销毁子视图，再碰对象会抛
+   *  "Object has been destroyed"（实测 bug，回归见 e2e）。 */
   destroy(tabId: string): void {
     const view = this.views.get(tabId);
     if (!view) return;
     this.views.delete(tabId);
-    view.setVisible(false);
-    this.deps.window.contentView.removeChildView(view);
-    if (!view.webContents.isDestroyed()) view.webContents.close();
+
+    if (this.deps.window.isDestroyed()) return; // 根因守卫：窗口已死，视图已随之销毁
+
+    try {
+      view.setVisible(false);
+      this.deps.window.contentView.removeChildView(view);
+      if (!view.webContents.isDestroyed()) view.webContents.close();
+    } catch (error) {
+      // 兜底：视图可能在窗口存活期间被独立销毁（渲染崩溃等），降级为仅清池
+      logWarn('tab-host', `销毁标签视图失败（已清理）：${String(error)}`);
+    }
   }
 
   getActiveView(activeId: string | null): WebContentsView | null {

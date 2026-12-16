@@ -3,7 +3,7 @@
 // 标签体系 → 地址栏导航 → 设置页控件 → 窗口按钮。
 // 运行方式：npm run test:e2e（会先 build；直接 npm run e2e 需要已有构建产物）。
 
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
@@ -162,4 +162,44 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
   } finally {
     await app.close();
   }
+});
+
+// 回归（实测 bug）：开着 web 标签直接关窗口时，TabHost 销毁路径不得访问
+// 已销毁对象——Electron 的 'closed' 触发时子视图已随窗口销毁。
+test('带 web 标签关闭窗口不产生 uncaughtException', async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'shellbench-close-'));
+
+  const app = await electron.launch({
+    args: ['.'],
+    env: { ...process.env, SHELLBENCH_USER_DATA_DIR: userData },
+  });
+
+  try {
+    const window = await waitForMainWindow(app);
+    await invokeOn(window, 'tabs:open', {}); // 创建真实 WebContentsView 进池
+    // 关窗的 IPC 回复随窗口销毁必然丢失——只管发出，接受 reject
+    await invokeOn(window, 'window:close').catch(() => undefined);
+  } finally {
+    try {
+      await app.close(); // 进程可能已自行退出（window-all-closed → quit）
+    } catch {
+      // 已退出属预期
+    }
+  }
+
+  // 等日志落盘（写链是微任务 + appendFile，退出前应已刷出）
+  const logPath = join(userData, 'logs', 'shellbench.log');
+  await expect
+    .poll(
+      async () => {
+        try {
+          const content = await readFile(logPath, 'utf8');
+          return content.includes('[uncaughtException]') ? 'error' : 'clean';
+        } catch {
+          return 'pending';
+        }
+      },
+      { timeout: 5000 },
+    )
+    .toBe('clean');
 });
