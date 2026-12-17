@@ -85,3 +85,4 @@ npx tsc -b && npx eslint . && npx vitest run && npm run build && npx playwright 
 - 菜单加速器会抢走渲染端 keydown——应用级快捷键（Ctrl+T）不进菜单，在渲染端处理
 - devtools 快捷键只在 dev 生效：F12 走渲染端 keydown → `app:toggle-devtools`（合成键盘事件到不了 `before-input-event`，只有渲染端路径可被 e2e 验证），Ctrl+Shift+I 走菜单 role（生产版菜单摘除该条 = 零占用）；保留键在 `RESERVED_SHORTCUTS` 登记并在录制时拒绝
 - splash 会先于主窗口出现——e2e 的 `firstWindow()` 不可用
+- **无边框窗口渲染不出原生菜单栏**（`setMenuBarVisibility(true)` 也无效，Electron/Win 平台行为，截图实测）——菜单只作加速器载体：devtools 入口 = F12 / Ctrl+Shift+I / 右键编辑菜单（决议：方案 A 保持现状；若将来要"看得见的菜单"走标题栏自绘 + `Menu.popup`，VS Code 模式）
