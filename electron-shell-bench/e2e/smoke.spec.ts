@@ -179,6 +179,7 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
 // 已销毁对象——Electron 的 'closed' 触发时子视图已随窗口销毁。
 test('带 web 标签关闭窗口不产生 uncaughtException', async () => {
   const userData = await mkdtemp(join(tmpdir(), 'shellbench-close-'));
+  const logPath = join(userData, 'logs', 'shellbench.log');
 
   const app = await electron.launch({
     args: ['.'],
@@ -187,6 +188,25 @@ test('带 web 标签关闭窗口不产生 uncaughtException', async () => {
 
   try {
     const window = await waitForMainWindow(app);
+
+    // 前置条件：等启动日志真实落盘再继续。
+    // 竞态根因（实测）：waitForMainWindow 在 URL 提交时即返回，早于主进程
+    // `await load` 之后的启动日志写入；若立即关窗，进程会赶在首次
+    // appendFile 之前退出 → 日志文件根本不存在，后续断言对象缺失（间歇性 pending）。
+    await expect
+      .poll(
+        async () => {
+          try {
+            await readFile(logPath, 'utf8');
+            return true;
+          } catch {
+            return false;
+          }
+        },
+        { timeout: 10_000 },
+      )
+      .toBe(true);
+
     await invokeOn(window, 'tabs:open', {}); // 创建真实 WebContentsView 进池
     // 关窗的 IPC 回复随窗口销毁必然丢失——只管发出，接受 reject
     await invokeOn(window, 'window:close').catch(() => undefined);
@@ -198,19 +218,35 @@ test('带 web 标签关闭窗口不产生 uncaughtException', async () => {
     }
   }
 
-  // 等日志落盘（写链是微任务 + appendFile，退出前应已刷出）
-  const logPath = join(userData, 'logs', 'shellbench.log');
-  await expect
-    .poll(
-      async () => {
-        try {
-          const content = await readFile(logPath, 'utf8');
-          return content.includes('[uncaughtException]') ? 'error' : 'clean';
-        } catch {
-          return 'pending';
-        }
-      },
-      { timeout: 5000 },
-    )
-    .toBe('clean');
+  // 断言：关窗路径不得产生 uncaughtException（失败时输出现场诊断）
+  let state = 'pending';
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    try {
+      const content = await readFile(logPath, 'utf8');
+      state = content.includes('[uncaughtException]') ? 'error' : 'clean';
+      break;
+    } catch {
+      await new Promise(resolve => setTimeout(resolve, 200));
+    }
+  }
+
+  if (state !== 'clean') {
+    try {
+      const { readdir } = await import('node:fs/promises');
+      const tree = await readdir(userData, { recursive: true }).catch(error => [`<readdir: ${error}>`]);
+      console.log('DIAG temp-userData =', userData);
+      console.log('DIAG tree =', JSON.stringify(tree));
+      try {
+        const proc = app.process();
+        console.log('DIAG process exitCode =', proc?.exitCode ?? 'running');
+      } catch (error) {
+        console.log('DIAG process state =', String(error));
+      }
+    } catch (error) {
+      console.log('DIAG failed =', String(error));
+    }
+  }
+
+  expect(state).toBe('clean');
 });

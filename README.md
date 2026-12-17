@@ -1,6 +1,6 @@
 # node-demo
 
-> Node.js / 桌面端技术合集仓库，与 java-demo、python-demo、scala-demo 同一系列
+> Node.js / 桌面端技术合集仓库
 
 ## 1. 桌面应用
 
