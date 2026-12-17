@@ -7,12 +7,14 @@ import { Component, useEffect, useState } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 import { CHROME_HEIGHT } from '../shared/settings.ts';
 import { matchesShortcut } from '../shared/shortcuts.ts';
+import type { AppInfo } from '../shared/ipc-map.ts';
 import { useSettingsStore } from './features/settings/store.ts';
 import { SettingsView } from './features/settings/SettingsView.tsx';
 import { Navbar } from './features/shell/Navbar.tsx';
 import { TabBar } from './features/shell/TabBar.tsx';
 import { WindowControls } from './features/shell/WindowControls.tsx';
 import { useShellStore } from './features/shell/store.ts';
+import { TitlebarMenus } from './features/shell/TitlebarMenus.tsx';
 import { Logo } from './components/Logo.tsx';
 import AboutPage from './pages/About.tsx';
 import HomePage from './pages/Home.tsx';
@@ -88,8 +90,9 @@ export default function App() {
   const theme = useSettingsStore(state => state.settings?.appearance.theme);
   const newTabCombo = useSettingsStore(state => state.settings?.shortcuts.newTab);
 
-  // devtools 可用性（生产 false → 不挂任何 dev 专属键位）
+  // devtools 可用性（生产 false → 不挂任何 dev 专属键位）+ 状态区展示用的版本信息
   const [devtoolsAvailable, setDevtoolsAvailable] = useState<boolean | null>(null);
+  const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
 
   // ── 订阅主进程事件 + 首次拉取（镜像模式：只接受权威推送）──
   useEffect(() => {
@@ -105,7 +108,10 @@ export default function App() {
       .then(result => setMaximized(result.maximized));
     void window.shellbench
       .invoke('app:info')
-      .then(info => setDevtoolsAvailable(!info.packaged))
+      .then(info => {
+        setAppInfo(info);
+        setDevtoolsAvailable(!info.packaged);
+      })
       .catch(() => setDevtoolsAvailable(false));
     return () => disposers.forEach(dispose => dispose());
   }, [applySnapshot, setMaximized, applyPayload]);
@@ -182,6 +188,10 @@ export default function App() {
             ShellBench
           </span>
         </div>
+        <span className="h-4 w-px shrink-0 bg-slate-200 dark:bg-white/10" aria-hidden="true" />
+        {/* 自绘菜单栏（方案①）：标签来自主进程 menu:list，点击弹原生子菜单 */}
+        <TitlebarMenus />
+        <span className="h-4 w-px shrink-0 bg-slate-200 dark:bg-white/10" aria-hidden="true" />
         <nav className="no-drag flex items-center gap-1" aria-label="主导航">
           {NAV_ITEMS.map(item => (
             <a
@@ -197,8 +207,18 @@ export default function App() {
             </a>
           ))}
         </nav>
-        <div className="ml-auto h-full">
-          <WindowControls />
+        {/* 状态区：就绪指示 + 版本（仪表台的常驻读数）；右侧接窗口按钮 */}
+        <div className="ml-auto flex shrink-0 items-center gap-3">
+          <span className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <span className="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.7)]" />
+            就绪
+          </span>
+          <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400">
+            {appInfo ? `v${appInfo.version}` : 'v—'}
+          </span>
+          <div className="h-full">
+            <WindowControls />
+          </div>
         </div>
       </header>
 

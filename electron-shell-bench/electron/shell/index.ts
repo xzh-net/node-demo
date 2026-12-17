@@ -17,7 +17,7 @@ import { toScrubbedMessage } from '../../shared/to-message.ts';
 import { activateCapabilities, registerCapability } from './capability.ts';
 import { defineHandler, type IpcHandler } from './ipc/define-handler.ts';
 import { initLogging, logError, logInfo } from './logging.ts';
-import { installAppMenu, installContextMenu } from './menu.ts';
+import { installAppMenu, installContextMenu, registerMenuHandlers } from './menu.ts';
 import { attachBundleProtocol, bundleEntryUrl, registerBundleScheme } from './protocol.ts';
 import { registerSettingsHandlers, SettingsStore } from './settings.ts';
 import { closeSplash, showSplash } from './splash.ts';
@@ -117,6 +117,7 @@ export function createShell(config: ShellConfig): ShellHandle {
 
   // ── 壳内置通道 ──
   registerWindowHandlers(() => mainWindow);
+  registerMenuHandlers(() => mainWindow);
 
   defineHandler('app:info', () => ({
     name: app.getName(),

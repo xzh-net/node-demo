@@ -6,6 +6,8 @@
 // - Help 入口走 safe-open 白名单
 
 import { Menu, app, BrowserWindow, type WebContents } from 'electron';
+import { defineHandler } from './ipc/define-handler.ts';
+import { num } from './ipc/validate.ts';
 import { openExternalSafely } from './safe-open.ts';
 
 const REPOSITORY_URL = 'https://github.com/xzh-net/node-demo';
@@ -79,5 +81,30 @@ export function installContextMenu(): void {
       if (!window || window.isDestroyed()) return;
       Menu.buildFromTemplate(editTemplate()).popup({ window });
     });
+  });
+}
+
+/** 标题栏自绘菜单的 IPC（方案①）：
+ *  menu:list 把顶层菜单标签交给渲染端渲染——渲染端零硬编码，菜单结构始终与主进程一致；
+ *  menu:popup 在指定坐标弹出对应子菜单（原生 Menu.popup，复用同一份应用菜单）。 */
+export function registerMenuHandlers(getMainWindow: () => BrowserWindow | null): void {
+  defineHandler('menu:list', () => {
+    const menu = Menu.getApplicationMenu();
+    return {
+      items: (menu?.items ?? []).map((item, index) => ({ index, label: item.label })),
+    };
+  });
+
+  defineHandler('menu:popup', ([request]) => {
+    const index = num(request?.index, { min: 0 }, '菜单序号');
+    const x = num(request?.x, { min: 0 }, '菜单横坐标');
+    const y = num(request?.y, { min: 0 }, '菜单纵坐标');
+    const window = getMainWindow();
+    const menu = Menu.getApplicationMenu();
+    if (!window || window.isDestroyed() || !menu || !menu.items[index]) {
+      return { ok: true } as const; // 窗口/菜单已不存在：静默忽略
+    }
+    menu.popup({ window, x: Math.round(x), y: Math.round(y) });
+    return { ok: true } as const;
   });
 }

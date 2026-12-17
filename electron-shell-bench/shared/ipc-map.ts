@@ -36,6 +36,10 @@ export interface IpcMap {
   'window:close': { args: []; result: { ok: true } };
   'window:is-maximized': { args: []; result: { maximized: boolean } };
 
+  // 自绘标题栏菜单：list 返回顶层菜单标签（渲染端零硬编码），popup 在指定坐标弹原生子菜单
+  'menu:list': { args: []; result: { items: Array<{ index: number; label: string }> } };
+  'menu:popup': { args: [request: { index: number; x: number; y: number }]; result: { ok: true } };
+
   'tabs:get': { args: []; result: TabsSnapshot };
   'tabs:open': { args: [request: { url?: string }]; result: TabRecord };
   'tabs:close': { args: [request: { tabId: string }]; result: { ok: true } };

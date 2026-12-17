@@ -7,6 +7,7 @@ export const CHANNELS = {
   app: ['app:info', 'app:ping', 'app:toggle-devtools'],
   settings: ['settings:get', 'settings:update'],
   window: ['window:minimize', 'window:maximize', 'window:close', 'window:is-maximized'],
+  menu: ['menu:list', 'menu:popup'],
   tabs: ['tabs:get', 'tabs:open', 'tabs:close', 'tabs:activate'],
   browser: ['browser:navigate', 'browser:back', 'browser:forward', 'browser:reload'],
   update: ['update:check', 'update:status', 'update:quit-and-install'],

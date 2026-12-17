@@ -170,6 +170,16 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     await expect.poll(devtoolsOpened).toBe(true);
     await window.keyboard.press('F12');
     await expect.poll(devtoolsOpened).toBe(false);
+
+    // 标题栏自绘菜单（方案①）：菜单标签来自主进程 menu:list（渲染端零硬编码）
+    const menus = (await invokeOn(window, 'menu:list')) as unknown as {
+      items: Array<{ label: string }>;
+    };
+    expect(menus.items.map(item => item.label)).toEqual(
+      expect.arrayContaining(['文件', '编辑', '视图', '帮助']),
+    );
+    // 末步点击：弹出原生子菜单（其后的清理只有 app.close，不受原生菜单影响）
+    await window.getByText('视图', { exact: true }).click();
   } finally {
     await app.close();
   }
