@@ -86,4 +86,5 @@ npx tsc -b && npx eslint . && npx vitest run && npm run build && npx playwright 
 - devtools 快捷键只在 dev 生效：F12 走渲染端 keydown → `app:toggle-devtools`（合成键盘事件到不了 `before-input-event`，只有渲染端路径可被 e2e 验证），Ctrl+Shift+I 走菜单 role（生产版菜单摘除该条 = 零占用）；保留键在 `RESERVED_SHORTCUTS` 登记并在录制时拒绝
 - splash 会先于主窗口出现——e2e 的 `firstWindow()` 不可用
 - **e2e 关窗类断言的竞态**：`waitForMainWindow` 在 URL 提交时即返回，早于主进程启动日志落盘——必须先轮询日志文件存在再关窗，否则进程赶在首次 `appendFile` 前退出，断言对象缺失（实测间歇性 pending）
+- **dev 白屏 + vite 日志 `EPERM: rename '.vite\deps_temp_*'`**：上轮 dev 被强杀留下损坏/锁定的依赖优化缓存——停净进程（按命令行含项目路径过滤）→ 删 `node_modules/.vite` → 重启即愈；判断依据是 `_metadata.json` 能否 200
 - **无边框窗口渲染不出原生菜单栏**（`setMenuBarVisibility(true)` 也无效，Electron/Win 平台行为，截图实测）——菜单只作加速器载体：devtools 入口 = F12 / Ctrl+Shift+I / 右键编辑菜单（决议：方案 A 保持现状；若将来要"看得见的菜单"走标题栏自绘 + `Menu.popup`，VS Code 模式）
