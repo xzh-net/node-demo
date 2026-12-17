@@ -4,6 +4,8 @@
 
 附带的演示业务只有两个静态页面，用于证明壳的全链路是通的。
 
+> **新会话 / 新成员入口**：先读 [`docs/项目概览.md`](./docs/项目概览.md)——当前状态、文档地图、硬约束、发展路径一文齐全。
+
 ![Electron](https://img.shields.io/badge/Electron-42-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178c6) ![Vite](https://img.shields.io/badge/Vite-8-646cff)
 
 ## 特性
@@ -64,6 +66,7 @@ electron-shell-bench/
 
 | 文档 | 内容 |
 |---|---|
+| [`docs/项目概览.md`](./docs/项目概览.md) | **定位入口**：状态与验证期望、文档地图、硬约束、两条发展路径 |
 | [`docs/设计文档.md`](./docs/设计文档.md) | 完整设计、方案比较与决策记录（D1–D6）、P0/P1 范围 |
 | [`docs/DESIGN.md`](./docs/DESIGN.md) | 壳架构详解与移植指南 |
 | [`docs/DEVELOPMENT.md`](./docs/DEVELOPMENT.md) | 开发规范（目录规则、命名、加业务模块的流程） |

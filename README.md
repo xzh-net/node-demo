@@ -4,8 +4,6 @@ Node.js / 桌面端技术合集仓库（与 `java-demo`、`python-demo`、`scala
 
 每个子目录是一个独立子项目，自带 `package.json`、文档与测试。
 
-> **新会话/AI 协作入口**：先读根目录 [`CLAUDE.md`](./CLAUDE.md)（= [`AGENTS.md`](./AGENTS.md)）——项目定位、当前状态、文档地图、硬约束、发展路径一文齐全。
-
 ## 子项目
 
 | 子项目 | 说明 | 状态 |
