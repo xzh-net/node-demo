@@ -1,21 +1,23 @@
 // 标签栏（决议 D1 混合模型的渲染端）：
 // feature 标签 → 切 hash 路由 + 激活注册表项；web 标签 → 激活（视图由主进程切换）。
 // 激活态永远以主进程快照（activeId）为准，不在本地猜。
+// 视觉：激活标签 = 白面 + 信号青顶栏（标签条的经典语义），未激活 = 透明浮起。
 
+import { Plus, X } from 'lucide-react';
 import type { TabRecord } from '../../../shared/tab.ts';
 import { useShellStore } from './store.ts';
 
 function Favicon({ tab }: { tab: TabRecord }) {
   if (tab.kind === 'feature') {
     return (
-      <span className="flex h-3.5 w-3.5 items-center justify-center rounded bg-slate-300 text-[9px] font-bold text-slate-600 dark:bg-slate-600 dark:text-slate-200">
+      <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-graphite text-[9px] font-bold text-white dark:bg-white dark:text-graphite">
         {tab.title.slice(0, 1)}
       </span>
     );
   }
   // web 标签不引外部 favicon（CSP img-src 'self'），用地址首字母占位
   return (
-    <span className="flex h-3.5 w-3.5 items-center justify-center rounded bg-sky-100 text-[9px] font-bold text-sky-700 dark:bg-sky-900 dark:text-sky-300">
+    <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-signal-100 text-[9px] font-bold text-signal-700 dark:bg-signal-400/20 dark:text-signal-400">
       {(tab.url ?? 'w').replace(/^https?:\/\//, '').slice(0, 1).toUpperCase()}
     </span>
   );
@@ -48,7 +50,7 @@ export function TabBar() {
 
   return (
     <div
-      className="flex h-full items-end gap-1 overflow-x-auto border-b border-slate-200 bg-slate-100 px-2 pt-1 dark:border-slate-700 dark:bg-slate-900"
+      className="flex h-full items-end gap-1 overflow-x-auto border-b border-slate-200/80 bg-mist px-2 pt-1.5 dark:border-white/10 dark:bg-graphite-900"
       data-testid="tab-bar"
     >
       {tabs.map(tab => {
@@ -59,10 +61,10 @@ export function TabBar() {
             role="tab"
             tabIndex={0}
             aria-selected={active}
-            className={`group flex h-7 max-w-48 min-w-28 cursor-pointer items-center gap-1.5 rounded-t-md border border-b-0 px-2.5 text-xs transition-colors ${
+            className={`group flex h-7 max-w-48 min-w-28 cursor-pointer items-center gap-1.5 rounded-t-md border border-b-0 px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-500/40 ${
               active
-                ? 'border-slate-200 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100'
-                : 'border-transparent text-slate-500 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800/60'
+                ? 'border-t-2 border-t-signal-500 border-slate-200 bg-white font-medium text-graphite shadow-card dark:border-white/10 dark:border-t-signal-500 dark:bg-graphite-800 dark:text-slate-100 dark:shadow-card-dark'
+                : 'border-transparent text-slate-500 hover:bg-white/70 hover:text-graphite dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-200'
             }`}
             onClick={() => handleActivate(tab)}
             onKeyDown={event => {
@@ -72,19 +74,19 @@ export function TabBar() {
             <Favicon tab={tab} />
             <span className="truncate">{tab.title}</span>
             {tab.loading && (
-              <span className="h-2 w-2 shrink-0 animate-spin rounded-full border border-slate-400 border-t-transparent" />
+              <span className="h-2.5 w-2.5 shrink-0 animate-spin rounded-full border-[1.5px] border-signal-500/40 border-t-signal-600" />
             )}
             {tab.closeable && (
               <button
                 type="button"
                 aria-label={`关闭 ${tab.title}`}
-                className="ml-auto flex h-4 w-4 shrink-0 items-center justify-center rounded text-slate-400 opacity-0 hover:bg-slate-300 hover:text-slate-700 group-hover:opacity-100 dark:hover:bg-slate-600 dark:hover:text-slate-200"
+                className="ml-auto flex h-4 w-4 shrink-0 items-center justify-center rounded text-slate-400 opacity-0 hover:bg-slate-200 hover:text-slate-700 group-hover:opacity-100 dark:hover:bg-white/10 dark:hover:text-slate-200"
                 onClick={event => {
                   event.stopPropagation();
                   handleError(() => closeTab(tab.id));
                 }}
               >
-                ×
+                <X size={11} strokeWidth={2.5} aria-hidden="true" />
               </button>
             )}
           </div>
@@ -94,10 +96,10 @@ export function TabBar() {
       <button
         type="button"
         aria-label="新建标签页"
-        className="mb-0.5 flex h-6 w-7 shrink-0 items-center justify-center rounded text-slate-500 hover:bg-slate-200 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+        className="mb-0.5 flex h-6 w-7 shrink-0 items-center justify-center rounded text-slate-500 transition-colors hover:bg-white hover:text-signal-600 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-signal-400"
         onClick={() => handleError(() => openTab())}
       >
-        +
+        <Plus size={14} strokeWidth={2.5} aria-hidden="true" />
       </button>
     </div>
   );

@@ -4,6 +4,7 @@
 // 导航钉死、外链白名单、渲染崩溃兜底、最大化状态推送、窗口域 IPC。
 
 import { app, BrowserWindow, session } from 'electron';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTrustedEntryUrl } from './ipc/authorize.ts';
 import { defineHandler } from './ipc/define-handler.ts';
@@ -95,7 +96,9 @@ export async function createMainWindow(options: MainWindowOptions): Promise<Brow
     minHeight: 640,
     show: false,
     title: 'ShellBench',
-    backgroundColor: '#f5f7fa',
+    backgroundColor: '#F4F6F9',
+    // 任务栏/Alt-Tab 图标（与 assets/icon.png 同源，scripts/generate-icon.mjs 生成）
+    icon: join(app.getAppPath(), 'assets', 'icon.png'),
     // 无边框：布局一次定死（决议 D5），窗口按钮由渲染端 WindowControls 承担
     frame: false,
     webPreferences: {

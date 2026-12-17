@@ -1,7 +1,7 @@
 // 壳框架：三行固定 chrome（标题栏 / 标签栏 / 地址栏，总高 CHROME_HEIGHT）
 // + hash 路由 + 错误边界 + 主进程状态订阅。
-// 路由是手写 hash 切换（决议 D2：单文档，不做 MPA、不引第三方路由）。
-// 标签 ↔ 路由的双向同步（收敛式，见下方两个 effect 的注释）。
+// 视觉系统（方案 A）：仪表台调性——石墨蓝机身、信号青主色、琥珀读数；
+// 颜色/阴影一律取自 tailwind.config.ts 的 token，组件内不散落硬编码色值。
 
 import { Component, useEffect, useState } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
@@ -13,10 +13,17 @@ import { Navbar } from './features/shell/Navbar.tsx';
 import { TabBar } from './features/shell/TabBar.tsx';
 import { WindowControls } from './features/shell/WindowControls.tsx';
 import { useShellStore } from './features/shell/store.ts';
+import { Logo } from './components/Logo.tsx';
 import AboutPage from './pages/About.tsx';
 import HomePage from './pages/Home.tsx';
 
 const ROW_HEIGHT = CHROME_HEIGHT / 3; // 三行等高，必须与主进程 tab-host 的 chromeHeight 一致
+
+const NAV_ITEMS = [
+  { href: '#/', label: '首页' },
+  { href: '#/about', label: '关于' },
+  { href: '#/settings', label: '设置' },
+] as const;
 
 function useHashRoute(): string {
   const [route, setRoute] = useState(() => window.location.hash || '#/');
@@ -42,14 +49,14 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
   render(): ReactNode {
     if (this.state.error) {
       return (
-        <div className="m-6 rounded-lg border border-red-200 bg-red-50 p-6 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+        <div className="m-6 rounded-xl border border-red-300 bg-red-50 p-6 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
           <h2 className="mb-2 text-base font-semibold">页面渲染出错</h2>
-          <pre className="mb-4 overflow-auto rounded bg-white/60 p-3 text-xs dark:bg-black/30">
+          <pre className="mb-4 overflow-auto rounded-md bg-white/70 p-3 font-mono text-xs dark:bg-black/30">
             {this.state.error.message}
           </pre>
           <button
             type="button"
-            className="rounded bg-red-600 px-3 py-1.5 text-sm text-white hover:bg-red-700"
+            className="rounded-md bg-red-600 px-3 py-1.5 text-sm text-white transition-colors hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
             onClick={() => window.location.reload()}
           >
             重新加载
@@ -163,30 +170,27 @@ export default function App() {
   }, [devtoolsAvailable]);
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-200">
+    <div className="flex h-screen flex-col overflow-hidden bg-mist text-graphite dark:bg-graphite-900 dark:text-slate-200">
       {/* 标题栏（拖拽区） */}
       <header
-        className="drag-region flex shrink-0 items-center gap-4 border-b border-slate-200 bg-white pl-3 dark:border-slate-700 dark:bg-slate-800"
+        className="drag-region flex shrink-0 items-center gap-5 border-b border-slate-200/80 bg-white pl-3 dark:border-white/10 dark:bg-graphite-800"
         style={{ height: ROW_HEIGHT }}
       >
-        <span className="text-sm font-semibold tracking-wide text-slate-700 dark:text-slate-200">
-          ShellBench
-        </span>
-        <nav className="no-drag flex items-center gap-1">
-          {(
-            [
-              { href: '#/', label: '首页' },
-              { href: '#/about', label: '关于' },
-              { href: '#/settings', label: '设置' },
-            ] as const
-          ).map(item => (
+        <div className="flex items-center gap-2.5">
+          <Logo size={18} />
+          <span className="text-[13px] font-semibold tracking-tight text-graphite dark:text-white">
+            ShellBench
+          </span>
+        </div>
+        <nav className="no-drag flex items-center gap-1" aria-label="主导航">
+          {NAV_ITEMS.map(item => (
             <a
               key={item.href}
               href={item.href}
-              className={`rounded px-3 py-1 text-sm transition-colors ${
+              className={`rounded-md px-2.5 py-1 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-500/40 ${
                 route === item.href
-                  ? 'bg-slate-200 font-medium text-slate-900 dark:bg-slate-700 dark:text-slate-100'
-                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-700/60 dark:hover:text-slate-200'
+                  ? 'bg-signal-50 font-medium text-signal-700 dark:bg-signal-400/15 dark:text-signal-400'
+                  : 'text-graphite/70 hover:bg-slate-100 hover:text-graphite dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-200'
               }`}
             >
               {item.label}
@@ -207,7 +211,7 @@ export default function App() {
       </div>
 
       {/* 内容区：feature 页在此渲染；激活 web 标签时 WebContentsView 覆盖此区域 */}
-      <main className="min-h-0 flex-1 overflow-auto dark:bg-slate-950">
+      <main className="min-h-0 flex-1 overflow-auto bg-mist dark:bg-graphite-900">
         <ErrorBoundary>{renderPage(route)}</ErrorBoundary>
       </main>
     </div>

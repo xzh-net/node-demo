@@ -1,7 +1,9 @@
 // 设置页（壳标准件，决议 5A/6B）：
 // 分类导航 + 手写控件 + 可搜索 catalog；业务分区（settingsSections 注入）在此
 // 只渲染占位卡——控件由业务在自己的渲染代码里实现，壳不越界。
+// 视觉：侧栏分区带 lucide 图标；激活项 = 白面 + 信号青左侧指示条。
 
+import { AppWindow, Globe, Keyboard, Palette, RefreshCw, Settings2, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { SHELL_SECTIONS, type AppSettings, type SettingsPatch } from '../../../shared/settings.ts';
 import { useSettingsStore } from './store.ts';
@@ -15,6 +17,14 @@ import {
 import { sectionsMatching } from './settingsCatalog.ts';
 
 const SHELL_SECTION_IDS: ReadonlySet<string> = new Set(SHELL_SECTIONS.map(section => section.id));
+
+const SECTION_ICONS: Record<string, LucideIcon> = {
+  appearance: Palette,
+  window: AppWindow,
+  update: RefreshCw,
+  browser: Globe,
+  shortcuts: Keyboard,
+};
 
 function ShellSectionControls({
   sectionId,
@@ -124,32 +134,37 @@ export function SettingsView() {
   return (
     <div className="flex h-full min-h-0">
       {/* 侧栏：分区导航 + 搜索 */}
-      <aside className="flex w-48 shrink-0 flex-col border-r border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-900">
+      <aside className="flex w-52 shrink-0 flex-col border-r border-slate-200/80 bg-white/60 dark:border-white/10 dark:bg-graphite-800/60">
         <div className="p-3">
           <input
             type="search"
             aria-label="搜索设置"
             placeholder="搜索设置…"
-            className="h-8 w-full rounded border border-slate-200 bg-white px-2.5 text-xs text-slate-700 outline-none focus:border-sky-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+            className="h-8 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs text-graphite outline-none transition-all placeholder:text-slate-400 focus:border-signal-500 focus:ring-2 focus:ring-signal-500/15 dark:border-white/10 dark:bg-graphite-900 dark:text-slate-200"
             value={query}
             onChange={event => setQuery(event.target.value)}
           />
         </div>
         <nav className="flex-1 overflow-y-auto px-2 pb-3">
-          {visibleSections.map(section => (
-            <button
-              key={section.id}
-              type="button"
-              className={`mb-0.5 block w-full rounded px-3 py-2 text-left text-sm transition-colors ${
-                section.id === selected
-                  ? 'bg-white font-medium text-slate-900 shadow-sm dark:bg-slate-800 dark:text-slate-100'
-                  : 'text-slate-600 hover:bg-white/70 dark:text-slate-400 dark:hover:bg-slate-800/60'
-              }`}
-              onClick={() => setSelected(section.id)}
-            >
-              {section.label}
-            </button>
-          ))}
+          {visibleSections.map(section => {
+            const Icon = SECTION_ICONS[section.id] ?? Settings2;
+            const active = section.id === selected;
+            return (
+              <button
+                key={section.id}
+                type="button"
+                className={`mb-0.5 flex w-full items-center gap-2 rounded-md border-l-2 px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-500/40 ${
+                  active
+                    ? 'border-signal-500 bg-white font-medium text-graphite shadow-card dark:bg-graphite-800 dark:text-slate-100 dark:shadow-card-dark'
+                    : 'border-transparent text-slate-600 hover:bg-white/80 hover:text-graphite dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-200'
+                }`}
+                onClick={() => setSelected(section.id)}
+              >
+                <Icon size={15} strokeWidth={2} className="shrink-0" aria-hidden="true" />
+                {section.label}
+              </button>
+            );
+          })}
           {visibleSections.length === 0 && (
             <p className="px-3 py-4 text-xs text-slate-400">没有匹配的设置项</p>
           )}
@@ -158,14 +173,14 @@ export function SettingsView() {
 
       {/* 主面板 */}
       <div className="min-w-0 flex-1 overflow-y-auto p-6">
-        <h1 className="mb-1 text-base font-semibold text-slate-900 dark:text-slate-100">
+        <h1 className="mb-1 text-base font-semibold tracking-tight text-graphite dark:text-slate-100">
           {selectedSection?.label ?? '设置'}
         </h1>
-        <p className="mb-4 text-xs text-slate-400">
+        <p className="mb-4 text-xs text-slate-400 dark:text-slate-500">
           修改即时生效并落盘到 userData/shellbench-settings.json
         </p>
 
-        <div className="max-w-xl rounded-lg border border-slate-200 bg-white px-4 dark:border-slate-700 dark:bg-slate-800">
+        <div className="max-w-xl rounded-xl border border-slate-200/80 bg-white px-4 shadow-card dark:border-white/10 dark:bg-graphite-800 dark:shadow-card-dark">
           {selectedSection && SHELL_SECTION_IDS.has(selectedSection.id) ? (
             <ShellSectionControls
               sectionId={selectedSection.id}

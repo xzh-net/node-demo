@@ -13,12 +13,14 @@
     "package:win": "npm run build && electron-builder --win nsis",
     "lint": "eslint .",
     "typecheck": "tsc -b",
+    "icon": "node scripts/generate-icon.mjs",
     "test:unit": "vitest run",
     "e2e": "playwright test",
     "test:e2e": "npm run build && playwright test"
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
+    "lucide-react": "^1.93.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "zustand": "^5.1.0"
@@ -53,9 +55,11 @@
     "files": [
       "dist/**/*",
       "dist-electron/**/*",
+      "assets/**/*",
       "package.json"
     ],
     "win": {
+      "icon": "assets/icon.png",
       "target": [
         "nsis",
         "portable"

@@ -2,6 +2,13 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  /* 选中态与品牌色一致（复制代码片段时的高亮） */
+  ::selection {
+    background: rgba(13, 148, 136, 0.22);
+  }
+}
+
 @layer components {
   /* 无边框窗口（frame:false）：整条标题栏可拖拽移动窗口，
      交互元素（导航、按钮）用 no-drag 豁免 */

@@ -18,7 +18,7 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
 }
 
 const inputClass =
-  'h-8 w-56 rounded border border-slate-200 bg-white px-2.5 text-sm text-slate-700 outline-none transition-colors focus:border-sky-400 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200';
+  'h-8 w-56 rounded-md border border-slate-200 bg-white px-2.5 text-sm text-graphite outline-none transition-all placeholder:text-slate-400 focus:border-signal-500 focus:ring-2 focus:ring-signal-500/15 dark:border-white/10 dark:bg-graphite-900 dark:text-slate-200 dark:placeholder:text-slate-500';
 
 export function TextControl({
   label,
@@ -115,8 +115,8 @@ export function BoolControl({
         role="switch"
         aria-checked={checked}
         aria-label={label}
-        className={`relative h-5 w-9 rounded-full transition-colors ${
-          checked ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'
+        className={`relative h-5 w-9 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-500/40 ${
+          checked ? 'bg-signal-600' : 'bg-slate-300 dark:bg-white/15'
         }`}
         onClick={() => onChange(!checked)}
       >
@@ -150,10 +150,10 @@ export function EnumControl<T extends string>({
           <button
             key={option.value}
             type="button"
-            className={`h-8 rounded border px-3 text-xs transition-colors ${
+            className={`h-8 rounded-md border px-3 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-500/40 ${
               value === option.value
-                ? 'border-slate-800 bg-slate-800 text-white dark:border-slate-200 dark:bg-slate-200 dark:text-slate-900'
-                : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300'
+                ? 'border-signal-600 bg-signal-600 text-white'
+                : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400 dark:border-white/10 dark:bg-graphite-900 dark:text-slate-300'
             }`}
             onClick={() => onChange(option.value)}
           >
@@ -220,10 +220,10 @@ export function ShortcutControl({
         <button
           ref={buttonRef}
           type="button"
-          className={`h-8 min-w-32 rounded border px-3 font-mono text-xs transition-colors ${
+          className={`h-8 min-w-32 rounded-md border px-3 font-mono text-xs transition-colors focus-visible:outline-none ${
             listening
-              ? 'border-sky-500 bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300'
-              : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300'
+              ? 'border-signal-500 bg-signal-50 text-signal-700 ring-2 ring-signal-500/20 dark:bg-signal-400/10 dark:text-signal-400'
+              : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400 dark:border-white/10 dark:bg-graphite-900 dark:text-slate-300'
           }`}
           onClick={() => setListening(current => !current)}
         >

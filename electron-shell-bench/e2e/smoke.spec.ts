@@ -65,8 +65,8 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     expect(sections.map(section => section.id)).toContain('appearance');
     expect(sections.map(section => section.id)).toContain('browser');
 
-    // hash 路由（用 role 定位导航链接，避免与标签栏同名文本歧义）
-    await window.getByRole('link', { name: '关于' }).click();
+    // hash 路由（限定主导航：首页内容区也有同名快捷链接）
+    await window.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '关于' }).click();
     await expect(window.getByText('关于 ShellBench')).toBeVisible();
     expect(new URL(window.url()).hash).toBe('#/about');
 
@@ -127,7 +127,7 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     expect(afterClose.activeId).toBe('home');
 
     // ── P1：设置页（分类导航 + 控件）──
-    await window.getByRole('link', { name: '设置' }).click();
+    await window.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '设置' }).click();
     await expect(window.getByText('主题', { exact: true })).toBeVisible();
     await expect(window.getByRole('searchbox', { name: '搜索设置' })).toBeVisible();
 

@@ -1,41 +1,14 @@
 // 自绘窗口按钮（决议 D5 第二步：替换 P0 的 titleBarOverlay 浮层）。
 // 状态来自主进程推送（window:maximize-state），初值经 window:is-maximized 查询。
+// 图标：lucide 线性图标（与全应用图标语言一致）。
 
+import { Copy, Minus, Square, X } from 'lucide-react';
 import { useShellStore } from './store.ts';
 
-function MinimizeIcon() {
-  return (
-    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-      <path d="M0 5h10" stroke="currentColor" strokeWidth="1" fill="none" />
-    </svg>
-  );
-}
-
-function MaximizeIcon({ maximized }: { maximized: boolean }) {
-  return maximized ? (
-    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-      <rect x="0.5" y="2.5" width="7" height="7" stroke="currentColor" strokeWidth="1" fill="none" />
-      <path d="M2.5 2.5V0.5H9.5V7.5H7.5" stroke="currentColor" strokeWidth="1" fill="none" />
-    </svg>
-  ) : (
-    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-      <rect x="0.5" y="0.5" width="9" height="9" stroke="currentColor" strokeWidth="1" fill="none" />
-    </svg>
-  );
-}
-
-function CloseIcon() {
-  return (
-    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-      <path d="M0 0l10 10M10 0L0 10" stroke="currentColor" strokeWidth="1" fill="none" />
-    </svg>
-  );
-}
-
 const BUTTON_CLASS =
-  'flex h-full w-[46px] items-center justify-center text-slate-600 transition-colors hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700';
+  'flex h-full w-[46px] items-center justify-center text-graphite/70 transition-colors hover:bg-slate-100 hover:text-graphite dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-signal-500/40';
 const CLOSE_CLASS =
-  'flex h-full w-[46px] items-center justify-center text-slate-600 transition-colors hover:bg-red-600 hover:text-white dark:text-slate-300';
+  'flex h-full w-[46px] items-center justify-center text-graphite/70 transition-colors hover:bg-red-600 hover:text-white dark:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-500/40';
 
 export function WindowControls() {
   const maximized = useShellStore(state => state.maximized);
@@ -48,7 +21,7 @@ export function WindowControls() {
         aria-label="最小化"
         onClick={() => void window.shellbench.invoke('window:minimize')}
       >
-        <MinimizeIcon />
+        <Minus size={14} strokeWidth={2} aria-hidden="true" />
       </button>
       <button
         type="button"
@@ -56,7 +29,11 @@ export function WindowControls() {
         aria-label={maximized ? '还原' : '最大化'}
         onClick={() => void window.shellbench.invoke('window:maximize')}
       >
-        <MaximizeIcon maximized={maximized} />
+        {maximized ? (
+          <Copy size={12} strokeWidth={2} aria-hidden="true" />
+        ) : (
+          <Square size={12} strokeWidth={2} aria-hidden="true" />
+        )}
       </button>
       <button
         type="button"
@@ -64,7 +41,7 @@ export function WindowControls() {
         aria-label="关闭"
         onClick={() => void window.shellbench.invoke('window:close')}
       >
-        <CloseIcon />
+        <X size={14} strokeWidth={2} aria-hidden="true" />
       </button>
     </div>
   );
