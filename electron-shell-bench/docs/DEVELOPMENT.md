@@ -86,5 +86,9 @@ npx tsc -b && npx eslint . && npx vitest run && npm run build && npx playwright 
 - devtools 快捷键只在 dev 生效：F12 走渲染端 keydown → `app:toggle-devtools`（合成键盘事件到不了 `before-input-event`，只有渲染端路径可被 e2e 验证），Ctrl+Shift+I 走菜单 role（生产版菜单摘除该条 = 零占用）；保留键在 `RESERVED_SHORTCUTS` 登记并在录制时拒绝
 - splash 会先于主窗口出现——e2e 的 `firstWindow()` 不可用
 - **e2e 关窗类断言的竞态**：`waitForMainWindow` 在 URL 提交时即返回，早于主进程启动日志落盘——必须先轮询日志文件存在再关窗，否则进程赶在首次 `appendFile` 前退出，断言对象缺失（实测间歇性 pending）
+- **WebContentsView 切换闪烁（electron#43961，社区实战修法）**：必须两连修——① 视图设实底色（`setBackgroundColor` 按当前主题，首帧不透出底下内容）② 显示顺序**先亮新标签、再藏其余**（`hideAll` 先行会有一帧"无标签可见"的空窗 = 用户感知的"重新加载"）——`tab-host.show()` 已内建，新增视图路径不要绕开它；feature 页同理做 keep-alive（常驻挂载 + display 切换），不要靠路由卸载重挂
+- **调试面板布局记忆不可程序化模拟（实测）**：程序化 `openDevTools({mode:'undocked'/'detach'})` 在本环境不产生独立窗口（mode 矩阵实测）、同 tick close→open 会被异步关闭吞掉、devtools 前端无 `UI.setDocked` 全局 API——涉及"分离态"的验证只能由用户真实点 Dock side 完成；代码一律 `openDevTools()` 不传 mode（Electron last-used），不要试图传 mode 控制布局
+- **dev 启动卡死 `taskkill /pid … 找不到进程`**：vite-plugin-electron 的 `startup()` 先杀旧实例，若旧 electron 已死而插件仍持有其 pid，`treeKillSync` 抛错 → 启动链永久卡死（每次重建重复同样错误）。**修复已内建于 `vite.config.ts` 的 queueStartup**：启动前检测 `process.electronApp` 已退出（exitCode/killed）则先删引用；若手工遇到——杀净项目进程（注意 vite 进程命令行是 `electron-shell-bench\...\vite\bin\vite.js`，按路径含项目名过滤）+ 释放 5173 + 重启 dev
+- **原生对话框必须主题化（UI 规范）**：凡 `dialog.showMessageBox` / `showErrorBox` 一律传 `icon`（`brandIcon()` → `assets/icon.png` 品牌图标）——Windows 系统默认 info 蓝标与主题（石墨蓝+信号青）冲突；实测 Electron 的 `icon` 参数在 Windows **生效**（`PrintWindow` 抓图验证，遮挡免疫），不带 icon 的新对话框视为违规
 - **dev 白屏 + vite 日志 `EPERM: rename '.vite\deps_temp_*'`**：上轮 dev 被强杀留下损坏/锁定的依赖优化缓存——停净进程（按命令行含项目路径过滤）→ 删 `node_modules/.vite` → 重启即愈；判断依据是 `_metadata.json` 能否 200
 - **无边框窗口渲染不出原生菜单栏**（`setMenuBarVisibility(true)` 也无效，Electron/Win 平台行为，截图实测）——菜单只作加速器载体：devtools 入口 = F12 / Ctrl+Shift+I / 右键编辑菜单（决议：方案 A 保持现状；若将来要"看得见的菜单"走标题栏自绘 + `Menu.popup`，VS Code 模式）

@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
 import type { TabsSnapshot } from '../shared/tab.ts';
+import type { DevtoolsState } from '../shared/ipc-map.ts';
 
 function invokeOn(page: Page, channel: string, ...args: unknown[]): Promise<Record<string, unknown>> {
   return page.evaluate(
@@ -44,7 +45,7 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
 
     // ── P0 基线 ──
     await expect(window.locator('header.drag-region')).toBeVisible();
-    await expect(window.getByText('壳能力自检')).toBeVisible();
+    await expect(window.getByText('通用 Electron 桌面应用壳')).toBeVisible();
 
     const info = await invokeOn(window, 'app:info');
     expect(info.version).toBe('0.1.0');
@@ -65,10 +66,10 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     expect(sections.map(section => section.id)).toContain('appearance');
     expect(sections.map(section => section.id)).toContain('browser');
 
-    // hash 路由（限定主导航：首页内容区也有同名快捷链接）
-    await window.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '关于' }).click();
-    await expect(window.getByText('关于 ShellBench')).toBeVisible();
-    expect(new URL(window.url()).hash).toBe('#/about');
+    // hash 路由（顶栏导航已移除——页面切换唯一入口是标签栏的 feature 标签）
+    await window.getByTestId('tab-bar').getByText('设置', { exact: true }).click();
+    await expect(window.getByRole('searchbox', { name: '搜索设置' })).toBeVisible();
+    expect(new URL(window.url()).hash).toBe('#/settings');
 
     // 生产 CSP 生效验证：script-src 'self' 下内联脚本必须被拒
     const inlineScriptExecuted = await window.evaluate(
@@ -94,17 +95,17 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     const initialSnapshot = (await invokeOn(window, 'tabs:get')) as unknown as TabsSnapshot;
     expect(initialSnapshot.tabs.map(tab => `${tab.id}:${tab.kind}`)).toEqual([
       'home:feature',
-      'about:feature',
       'settings:feature',
     ]);
-    // 此前已点过「关于」导航 → 同步 B 已把 about 激活（行为正确）
-    expect(initialSnapshot.activeId).toBe('about');
+    // 此前已点过「设置」标签 → activeId 为 settings（同步机制行为正确）
+    expect(initialSnapshot.activeId).toBe('settings');
 
-    // 新建 web 标签（+ 按钮 → tabs:open → 默认 homepage）
-    await window.getByLabel('新建标签页').click();
+    // 欢迎页「新建标签」按钮 → tabs:open → 默认 homepage（标签栏 + 按钮另由后文覆盖）
+    await window.getByTestId('tab-bar').getByText('欢迎', { exact: true }).click();
+    await window.getByRole('button', { name: '新建标签', exact: true }).click();
     await expect(window.getByLabel('地址栏')).toBeVisible();
     const afterOpen = (await invokeOn(window, 'tabs:get')) as unknown as TabsSnapshot;
-    expect(afterOpen.tabs).toHaveLength(4);
+    expect(afterOpen.tabs).toHaveLength(3); // 2 feature + 1 web
     const webTab = afterOpen.tabs.find(tab => tab.kind === 'web');
     expect(webTab?.url).toContain('example.com');
     expect(afterOpen.activeId).toBe(webTab?.id); // 新标签自动激活
@@ -123,11 +124,11 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     // 关闭 web 标签（最后一个标签 = web，其关闭按钮）→ 回落 feature
     await window.getByRole('tab').last().getByRole('button').click();
     const afterClose = (await invokeOn(window, 'tabs:get')) as unknown as TabsSnapshot;
-    expect(afterClose.tabs).toHaveLength(3);
+    expect(afterClose.tabs).toHaveLength(2); // 只剩 home/settings 两个 feature
     expect(afterClose.activeId).toBe('home');
 
     // ── P1：设置页（分类导航 + 控件）──
-    await window.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '设置' }).click();
+    await window.getByTestId('tab-bar').getByText('设置', { exact: true }).click();
     await expect(window.getByText('主题', { exact: true })).toBeVisible();
     await expect(window.getByRole('searchbox', { name: '搜索设置' })).toBeVisible();
 
@@ -160,26 +161,120 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     const version = await app.evaluate(({ app: electronApp }) => electronApp.getVersion());
     expect(version).toBe('0.1.0');
 
-    // F12 开关开发者工具（dev 专属，方案甲：渲染端 keydown → app:toggle-devtools；
-    // 生产按 packaged 双重把关不挂监听——回归见 App.tsx 与 shell/index.ts）
+    // ── 两通道·层1：调试工具动态绑定（目标=当前激活页；布局记忆交 Electron last-used）──
     const devtoolsOpened = () =>
       app.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows().some(candidate => candidate.webContents.isDevToolsOpened()),
       );
+    const devtoolsState = async (): Promise<DevtoolsState> =>
+      (await invokeOn(window, 'app:devtools-state')) as unknown as DevtoolsState;
+    // openDevTools 异步生效 → 状态断言一律轮询（避免"已请求未就绪"竞态）
+    const stateIs = async (expected: DevtoolsState): Promise<void> => {
+      await expect.poll(async () => await devtoolsState()).toEqual(expected);
+    };
+
+    // a) 宿主 F12（渲染层 keydown 路径，方案甲保留）→ 开在宿主
     await window.keyboard.press('F12');
     await expect.poll(devtoolsOpened).toBe(true);
+    expect(await devtoolsState()).toEqual({ open: true, target: 'host' });
+    // b) 再按 = 关
     await window.keyboard.press('F12');
     await expect.poll(devtoolsOpened).toBe(false);
+    expect(await devtoolsState()).toEqual({ open: false, target: null });
 
-    // 标题栏自绘菜单（方案①）：菜单标签来自主进程 menu:list（渲染端零硬编码）
+    // c) 开一个 web 标签（show 会聚焦该视图）
+    await window.getByLabel('新建标签页').click();
+    await expect
+      .poll(async () => {
+        const snapshot = (await invokeOn(window, 'tabs:get')) as unknown as TabsSnapshot;
+        return snapshot.tabs.filter(tab => tab.kind === 'web').length;
+      })
+      .toBe(1);
+
+    // d) 视图内 F12：向该视图的 webContents 注入按键（等效真实输入，直达
+    //    before-input 拦截；不依赖 OS 前台焦点——SendKeys 会打到任意前台应用，弃用）
+    const viewInjected = await app.evaluate(({ webContents }) => {
+      const all = webContents.getAllWebContents();
+      // 视图可能仍在 about:blank（导航未提交）——优先 https，兜底排除宿主/devtools 后的任意 wc
+      const view =
+        all.find(wc => /^https?:/.test(wc.getURL())) ??
+        all.find(
+          wc => !wc.getURL().startsWith('shellbench://') && !wc.getURL().startsWith('devtools://'),
+        );
+      if (!view) return false;
+      view.sendInputEvent({ type: 'keyDown', keyCode: 'F12' });
+      view.sendInputEvent({ type: 'keyUp', keyCode: 'F12' });
+      return true;
+    });
+    expect(viewInjected).toBe(true);
+    await expect.poll(async () => await devtoolsState()).toEqual({ open: true, target: 'web' });
+
+    // e) 接力跟随：调试页开着时切回欢迎标签 → 目标自动转移到宿主（切窗体调试页跟着走）
+    await window.getByTestId('tab-bar').getByText('欢迎', { exact: true }).click();
+    await expect.poll(async () => await devtoolsState()).toEqual({ open: true, target: 'host' });
+    await expect.poll(devtoolsOpened).toBe(true);
+
+    // f) 宿主 F12 收尾关闭（点标签后焦点已回宿主）
+    await window.keyboard.press('F12');
+    await expect.poll(devtoolsOpened).toBe(false);
+    expect(await devtoolsState()).toEqual({ open: false, target: null });
+
+    // ── 层1机制回归：开关 / 重开 / 接力 ──
+    // 注：布局记忆（分离/合并的保持）交 Electron last-used 官方机制——
+    // 分离态只能由用户真实点 Dock side 产生（程序化 openDevTools 的 undocked/detach
+    // 在本环境实测不产生独立窗口、devtools 前端无可用 JS API），无法自动化，
+    // 由用户手动验证；证据记录见任务清单。此处只回归机制链路。
+
+    // 清掉 c) 步留下的 web 标签 → 后续新建为全新目标
+    await window.getByRole('tab').last().getByRole('button').click();
+
+    // 开 → 关 → 重开（重开路径：不传 mode，交 Electron last-used 恢复用户布局）
+    await window.keyboard.press('F12');
+    await stateIs({ open: true, target: 'host' });
+    await window.keyboard.press('F12');
+    await stateIs({ open: false, target: null });
+    await window.keyboard.press('F12');
+    await stateIs({ open: true, target: 'host' });
+
+    // 新目标（新建 web 标签）→ 接力继承
+    await window.getByLabel('新建标签页').click();
+    await stateIs({ open: true, target: 'web' });
+
+    // 接力切回欢迎 → 目标转移回宿主
+    await window.getByTestId('tab-bar').getByText('欢迎', { exact: true }).click();
+    await stateIs({ open: true, target: 'host' });
+
+    // 收尾关闭（焦点已随切标签回到宿主）
+    await window.keyboard.press('F12');
+    await stateIs({ open: false, target: null });
+
+    // ── 缺陷2b 回归：feature 页 keep-alive（切走再切回，页面状态不重置）──
+    await window.getByTestId('tab-bar').getByText('设置', { exact: true }).click();
+    const search = window.getByRole('searchbox', { name: '搜索设置' });
+    await search.fill('临时状态');
+    await window.getByTestId('tab-bar').getByText('欢迎', { exact: true }).click();
+    await window.getByTestId('tab-bar').getByText('设置', { exact: true }).click();
+    await expect(search).toHaveValue('临时状态'); // 卸载重挂会清空 → 该断言失败即回归
+    await search.fill('');
+
+    // 帮助→欢迎（app:navigate 事件）：从设置页回欢迎页
+    await app.evaluate(({ BrowserWindow }) => {
+      const main = BrowserWindow.getAllWindows().find(candidate =>
+        candidate.webContents.getURL().startsWith('shellbench://'),
+      );
+      main?.webContents.send('app:navigate', { route: '#/' });
+    });
+    await expect.poll(() => new URL(window.url()).hash).toBe('#/');
+    await expect(window.getByText('通用 Electron 桌面应用壳')).toBeVisible();
+
+    // 标题栏自绘菜单（方案①）：顶级菜单五项（用户裁定恢复），
+    // menu:list 返回什么，标题栏就渲染什么（渲染端零硬编码）
     const menus = (await invokeOn(window, 'menu:list')) as unknown as {
       items: Array<{ label: string }>;
     };
-    expect(menus.items.map(item => item.label)).toEqual(
-      expect.arrayContaining(['文件', '编辑', '视图', '帮助']),
-    );
-    // 末步点击：弹出原生子菜单（其后的清理只有 app.close，不受原生菜单影响）
-    await window.getByText('视图', { exact: true }).click();
+    expect(menus.items.map(item => item.label)).toEqual(['文件', '编辑', '视图', '窗口', '帮助']);
+    // 末步点击：帮助 → 直弹二级子菜单（欢迎/切换开发人员工具/检查更新/关于，无三级；其后清理只有 app.close）
+    await window.getByText('帮助', { exact: true }).click();
   } finally {
     await app.close();
   }
@@ -238,23 +333,6 @@ test('带 web 标签关闭窗口不产生 uncaughtException', async () => {
       break;
     } catch {
       await new Promise(resolve => setTimeout(resolve, 200));
-    }
-  }
-
-  if (state !== 'clean') {
-    try {
-      const { readdir } = await import('node:fs/promises');
-      const tree = await readdir(userData, { recursive: true }).catch(error => [`<readdir: ${error}>`]);
-      console.log('DIAG temp-userData =', userData);
-      console.log('DIAG tree =', JSON.stringify(tree));
-      try {
-        const proc = app.process();
-        console.log('DIAG process exitCode =', proc?.exitCode ?? 'running');
-      } catch (error) {
-        console.log('DIAG process state =', String(error));
-      }
-    } catch (error) {
-      console.log('DIAG failed =', String(error));
     }
   }
 

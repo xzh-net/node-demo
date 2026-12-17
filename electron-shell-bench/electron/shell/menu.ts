@@ -1,16 +1,17 @@
-// 应用菜单与右键菜单（P1 商用补齐）：
-// - 标准 Edit/View/Window 角色菜单——无边框窗口没有系统菜单栏入口，
-//   Alt 键可呼出；右键（渲染层与 web 标签）弹出编辑菜单
+// 应用菜单与右键菜单：
+// - 顶级菜单五项：文件/编辑/视图/窗口/帮助（用户裁定恢复）——标题栏自绘菜单
+//   （menu:list/menu:popup）逐项渲染；点击弹出的是该项的二级子菜单本身
+//   （menu:popup 直弹 submenu，无"▸"入口行造成的三级观感）
 // - 刻意不放 Ctrl+T 之类的应用快捷键：菜单加速器会抢走渲染端 keydown，
-//   新建标签等本地快捷键由渲染端处理（shared/shortcuts.ts 匹配）
-// - Help 入口走 safe-open 白名单
+//   新建标签等本地快捷键由渲染端处理（shared/shortcuts.ts 匹配）；
+//   F12 同理由渲染端独占（菜单只保留 toggleDevTools 的默认 Ctrl+Shift+I）
 
-import { Menu, app, BrowserWindow, type WebContents } from 'electron';
+import { Menu, app, BrowserWindow, clipboard, dialog, nativeImage, type WebContents } from 'electron';
+import os from 'node:os';
+import { join } from 'node:path';
+import type { UpdateStatus } from '../../shared/update.ts';
 import { defineHandler } from './ipc/define-handler.ts';
 import { num } from './ipc/validate.ts';
-import { openExternalSafely } from './safe-open.ts';
-
-const REPOSITORY_URL = 'https://github.com/xzh-net/node-demo';
 
 function editTemplate(): Array<import('electron').MenuItemConstructorOptions> {
   return [
@@ -24,7 +25,93 @@ function editTemplate(): Array<import('electron').MenuItemConstructorOptions> {
   ];
 }
 
-export function installAppMenu(): void {
+export interface AppMenuOptions {
+  /** 帮助→欢迎：请求渲染端跳转到指定 hash 路由（经 app:navigate 事件） */
+  navigate?(route: string): void;
+  /** 帮助→检查更新：返回更新状态（无 feed 时壳恒返回 disabled） */
+  checkUpdate?(): Promise<UpdateStatus>;
+  /** 切换开发人员工具：与 F12 同一动态绑定状态机（本项承载 Ctrl+Shift+I 加速器） */
+  toggleDevtools?(): void;
+}
+
+/** 主题化对话框图标（开发规范：原生对话框必须带 icon）——
+ *  Windows 系统默认 info 蓝标与主题（石墨蓝+信号青）冲突；
+ *  实测 Electron 的 icon 参数在 Windows 生效（PrintWindow 抓图验证），懒加载缓存。 */
+let dialogIcon: ReturnType<typeof nativeImage.createFromPath> | null = null;
+function brandIcon(): ReturnType<typeof nativeImage.createFromPath> {
+  if (!dialogIcon) {
+    dialogIcon = nativeImage.createFromPath(join(app.getAppPath(), 'assets', 'icon.png'));
+  }
+  return dialogIcon;
+}
+
+/** 关于对话框（原生 message box，信息项对齐 VS Code 式清单）：
+ *  版本/Electron/Chromium/Node/V8/操作系统。
+ *  构建日期与 commit 需要构建期注入（vite define），本期未做。 */
+function showAbout(): void {
+  const lines = [
+    `版本：${app.getVersion()}`,
+    `Electron：${process.versions.electron ?? '—'}`,
+    `Chromium：${process.versions.chrome ?? '—'}`,
+    `Node.js：${process.versions.node ?? '—'}`,
+    `V8：${process.versions.v8 ?? '—'}`,
+    `操作系统：${os.type()} ${os.arch()} ${os.release()}`,
+  ];
+  void dialog
+    .showMessageBox({
+      type: 'info',
+      icon: brandIcon(),
+      title: '关于 ShellBench',
+      message: 'ShellBench',
+      detail: lines.join('\n'),
+      buttons: ['复制', '确定'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    })
+    .then(({ response }) => {
+      if (response === 0) clipboard.writeText(`ShellBench\n${lines.join('\n')}`);
+    });
+}
+
+/** 检查更新：状态 → 原生提示（当前无更新源，恒为"暂无"；配置 feed 后自然升级）。 */
+async function showCheckUpdate(checkUpdate: () => Promise<UpdateStatus>): Promise<void> {
+  let status: UpdateStatus;
+  try {
+    status = await checkUpdate();
+  } catch (error) {
+    status = { state: 'error', message: String(error) };
+  }
+  const headline =
+    status.state === 'disabled'
+      ? '暂无可用更新'
+      : status.state === 'not-available'
+        ? '已是最新版本'
+        : status.state === 'available'
+          ? `发现新版本 ${status.version}`
+          : status.state === 'downloaded'
+            ? `新版本 ${status.version} 已下载，重启后安装`
+            : status.state === 'error'
+              ? `检查更新失败：${status.message}`
+              : '正在检查更新…';
+  const detail =
+    status.state === 'disabled' ? '当前未配置更新源（createShell updateFeed）。' : '';
+  await dialog.showMessageBox({
+    type: 'info',
+    icon: brandIcon(),
+    title: '检查更新',
+    message: headline,
+    ...(detail ? { detail } : {}),
+    buttons: ['好'],
+    defaultId: 0,
+    noLink: true,
+  });
+}
+
+export function installAppMenu(options: AppMenuOptions = {}): void {
+  // 顶级菜单五项（用户裁定恢复）：文件/编辑/视图/窗口/帮助。
+  // menu:popup 弹的是各项的二级子菜单本身（无三级入口行）；
+  // 编辑类同时保留右键菜单入口，F12 归渲染端、Ctrl+Shift+I 随帮助项的 role。
   const menu = Menu.buildFromTemplate([
     {
       label: '文件',
@@ -41,12 +128,6 @@ export function installAppMenu(): void {
       submenu: [
         { role: 'reload', label: '重新加载' },
         { role: 'forceReload', label: '强制重新加载' },
-        // devtools 条目仅 dev 构建存在：生产不占 Ctrl+Shift+I 加速器（方案甲"生产零占用"）。
-        // 刻意不给 F12 加速器——F12 由渲染端 keydown 独占（可自动化验证），
-        // 菜单若绑 F12 会先于渲染端吃掉按键，两条路径互相打架。
-        ...(app.isPackaged
-          ? []
-          : [{ role: 'toggleDevTools' as const, label: '开发者工具' }]),
         { type: 'separator' },
         { role: 'zoomIn', label: '放大' },
         { role: 'zoomOut', label: '缩小' },
@@ -63,9 +144,30 @@ export function installAppMenu(): void {
       label: '帮助',
       submenu: [
         {
-          label: '项目主页',
-          click: () => openExternalSafely(REPOSITORY_URL),
+          label: '欢迎',
+          click: () => options.navigate?.('#/'),
         },
+        // 开发者工具仅 dev 构建存在（生产不占 Ctrl+Shift+I 加速器，方案甲"生产零占用"）。
+        // 不用 role：role 只作用于宿主/焦点 wc，与动态绑定状态机不一致——
+        // 自定义项 + 默认加速器 CmdOrCtrl+Shift+I，点击汇入同一 toggle（目标=当前激活页）。
+        // F12 由渲染端/视图输入拦截独占（e2e 可测路径），不在此绑定。
+        ...(app.isPackaged
+          ? []
+          : [
+              {
+                label: '切换开发人员工具',
+                accelerator: 'CommandOrCtrl+Shift+I',
+                click: () => options.toggleDevtools?.(),
+              },
+            ]),
+        {
+          label: '检查更新',
+          click: () => {
+            if (options.checkUpdate) void showCheckUpdate(options.checkUpdate);
+          },
+        },
+        { type: 'separator' },
+        { label: '关于', click: showAbout },
       ],
     },
   ]);
@@ -101,10 +203,14 @@ export function registerMenuHandlers(getMainWindow: () => BrowserWindow | null):
     const y = num(request?.y, { min: 0 }, '菜单纵坐标');
     const window = getMainWindow();
     const menu = Menu.getApplicationMenu();
-    if (!window || window.isDestroyed() || !menu || !menu.items[index]) {
+    const target = menu?.items[index];
+    if (!window || window.isDestroyed() || !menu || !target) {
       return { ok: true } as const; // 窗口/菜单已不存在：静默忽略
     }
-    menu.popup({ window, x: Math.round(x), y: Math.round(y) });
+    // 弹二级子菜单本身，而不是整个顶级菜单——menu.popup 弹顶级层会先显示
+    // "帮助 ▸"入口行再级联出条目，形成三级观感（用户裁定：标题栏 → 条目，两级）。
+    const popupTarget = target.submenu ?? menu;
+    popupTarget.popup({ window, x: Math.round(x), y: Math.round(y) });
     return { ok: true } as const;
   });
 }

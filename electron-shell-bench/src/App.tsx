@@ -16,16 +16,9 @@ import { WindowControls } from './features/shell/WindowControls.tsx';
 import { useShellStore } from './features/shell/store.ts';
 import { TitlebarMenus } from './features/shell/TitlebarMenus.tsx';
 import { Logo } from './components/Logo.tsx';
-import AboutPage from './pages/About.tsx';
 import HomePage from './pages/Home.tsx';
 
 const ROW_HEIGHT = CHROME_HEIGHT / 3; // 三行等高，必须与主进程 tab-host 的 chromeHeight 一致
-
-const NAV_ITEMS = [
-  { href: '#/', label: '首页' },
-  { href: '#/about', label: '关于' },
-  { href: '#/settings', label: '设置' },
-] as const;
 
 function useHashRoute(): string {
   const [route, setRoute] = useState(() => window.location.hash || '#/');
@@ -71,9 +64,18 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 }
 
 function renderPage(route: string): ReactNode {
-  if (route === '#/about') return <AboutPage />;
-  if (route === '#/settings') return <SettingsView />;
-  return <HomePage />;
+  // keep-alive：feature 页常驻挂载、只切显示（display:none）——
+  // 切换不再卸载重挂 → 无重新 fetch、无"读取中"闪现（缺陷2b，VS Code 式顺滑）
+  return (
+    <>
+      <div className="h-full" style={{ display: route === '#/' ? 'block' : 'none' }}>
+        <HomePage />
+      </div>
+      <div style={{ display: route === '#/settings' ? 'block' : 'none' }}>
+        <SettingsView />
+      </div>
+    </>
+  );
 }
 
 export default function App() {
@@ -145,6 +147,18 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, [tabs, activateTab]);
 
+  // ── 菜单/系统发起的跳转（帮助→欢迎）：置 hash + 显式激活 feature 标签。
+  // 显式激活不可省略：若当前停在 web 标签且 hash 恰好相同，不会有 hashchange
+  // 触发同步 B，web 视图将无法被隐藏。 ──
+  useEffect(() => {
+    return window.shellbench.on('app:navigate', payload => {
+      if (window.location.hash !== payload.route) window.location.hash = payload.route;
+      const { tabs: allTabs, activateTab: activate } = useShellStore.getState();
+      const target = allTabs.find(tab => tab.kind === 'feature' && tab.route === payload.route);
+      if (target) void activate(target.id);
+    });
+  }, []);
+
   // ── 本地快捷键（新建标签）：菜单加速器会抢 keydown，所以不进菜单 ──
   useEffect(() => {
     if (!newTabCombo) return;
@@ -189,24 +203,9 @@ export default function App() {
           </span>
         </div>
         <span className="h-4 w-px shrink-0 bg-slate-200 dark:bg-white/10" aria-hidden="true" />
-        {/* 自绘菜单栏（方案①）：标签来自主进程 menu:list，点击弹原生子菜单 */}
+        {/* 自绘菜单栏（方案①）：标签来自主进程 menu:list，点击弹原生子菜单。
+            页面导航不再放顶栏——feature 标签常驻标签栏，是页面切换的唯一入口（去重）。 */}
         <TitlebarMenus />
-        <span className="h-4 w-px shrink-0 bg-slate-200 dark:bg-white/10" aria-hidden="true" />
-        <nav className="no-drag flex items-center gap-1" aria-label="主导航">
-          {NAV_ITEMS.map(item => (
-            <a
-              key={item.href}
-              href={item.href}
-              className={`rounded-md px-2.5 py-1 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-500/40 ${
-                route === item.href
-                  ? 'bg-signal-50 font-medium text-signal-700 dark:bg-signal-400/15 dark:text-signal-400'
-                  : 'text-graphite/70 hover:bg-slate-100 hover:text-graphite dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-200'
-              }`}
-            >
-              {item.label}
-            </a>
-          ))}
-        </nav>
         {/* 状态区：就绪指示 + 版本（仪表台的常驻读数）；右侧接窗口按钮 */}
         <div className="ml-auto flex shrink-0 items-center gap-3">
           <span className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">

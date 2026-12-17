@@ -6,15 +6,18 @@
 //      → 标签宿主接线 → 托盘同步 → 更新器接线 → 激活能力
 // 业务侧只需要在 electron/index.ts 里调用本函数并传入 config（设计 §5.2）。
 
-import { app, BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow, dialog, nativeTheme } from 'electron';
 import { join } from 'node:path';
 import type { InvokeChannel } from '../../shared/ipc-channels.ts';
 import type { ChannelHandler } from '../../shared/ipc.ts';
 import type { SettingsPayload } from '../../shared/ipc-map.ts';
 import { SHELL_SECTIONS, type AppSettings } from '../../shared/settings.ts';
+import type { TabsSnapshot } from '../../shared/tab.ts';
 import type { UpdateStatus } from '../../shared/update.ts';
 import { toScrubbedMessage } from '../../shared/to-message.ts';
 import { activateCapabilities, registerCapability } from './capability.ts';
+import { coalesce } from './coalesce.ts';
+import { DevtoolsController } from './devtools.ts';
 import { defineHandler, type IpcHandler } from './ipc/define-handler.ts';
 import { initLogging, logError, logInfo } from './logging.ts';
 import { installAppMenu, installContextMenu, registerMenuHandlers } from './menu.ts';
@@ -105,15 +108,35 @@ export function createShell(config: ShellConfig): ShellHandle {
   };
 
   // ── 标签注册表（主进程权威状态）──
+  // 推送经 coalesce 合并到微任务：导航/标题连发只推最后一份完整快照（设计 §5.6
+  // "高频推送走 coalesce" 的落地——快照 last-wins，渲染端 revision 丢弃旧包）
   const tabRegistry = new TabRegistry({
-    publish: snapshot => sendEvent('tabs:state', snapshot),
+    publish: coalesce((snapshot: TabsSnapshot) => sendEvent('tabs:state', snapshot)),
     maxTabs: () => store.get().browser.maxTabs,
   });
   tabRegistry.seedFeatures([
-    { id: 'home', route: '#/', title: '首页' },
-    { id: 'about', route: '#/about', title: '关于' },
+    { id: 'home', route: '#/', title: '欢迎' },
     { id: 'settings', route: '#/settings', title: '设置' },
   ]);
+
+  // ── 调试工具动态绑定（两通道 · 层1）：目标=当前激活页，随标签切换接力 ──
+  // 布局记忆交 Electron last-used（打开不传 mode，见 devtools.ts 头注释）
+  const devtools = new DevtoolsController({
+    getActive: () => {
+      const active = tabRegistry.active();
+      if (active?.kind === 'web' && tabHost) {
+        const view = tabHost.getActiveView(active.id);
+        if (view && !view.webContents.isDestroyed()) {
+          return { target: view.webContents, kind: 'web' as const };
+        }
+      }
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        return { target: mainWindow.webContents, kind: 'host' as const };
+      }
+      return null;
+    },
+    debug: message => logInfo('devtools', message),
+  });
 
   // ── 壳内置通道 ──
   registerWindowHandlers(() => mainWindow);
@@ -129,20 +152,16 @@ export function createShell(config: ShellConfig): ShellHandle {
     packaged: app.isPackaged,
   }));
 
-  defineHandler('app:ping', ([sentAt]) => ({ echo: sentAt, serverTime: Date.now() }));
-
-  // dev 专属：F12（渲染端 keydown → 此通道）。生产双重把关：
-  // 渲染端按 app:info.packaged 不挂监听 + 这里 isPackaged 直接拒绝（深度防御）。
+  // dev 专属：F12（渲染端 keydown → 此通道）/ 菜单 Ctrl+Shift+I → 同一状态机。
+  // 动态绑定：目标 = 当前激活页（web 标签 → 该视图；否则宿主）；
+  // 布局记忆：打开不传 mode → Electron last-used 恢复用户 Dock side 选择（devtools.ts 头注释有证据链）。
+  // 生产双重把关：渲染端按 app:info.packaged 不挂监听 + 这里 isPackaged 直接拒绝。
   defineHandler('app:toggle-devtools', () => {
-    const window = mainWindow;
-    if (app.isPackaged || !window || window.isDestroyed()) return { open: false };
-    if (window.webContents.isDevToolsOpened()) {
-      window.webContents.closeDevTools();
-      return { open: false };
-    }
-    window.webContents.openDevTools();
-    return { open: true };
+    if (app.isPackaged) return { open: false, target: null };
+    return devtools.toggle();
   });
+
+  defineHandler('app:devtools-state', () => devtools.getState());
 
   registerSettingsHandlers(store, broadcastSettings, config.settingsSections ?? []);
 
@@ -150,6 +169,8 @@ export function createShell(config: ShellConfig): ShellHandle {
     registry: tabRegistry,
     getHost: () => tabHost,
     getSettings: () => store.get(),
+    // 激活页变化（切换/新建/关闭回落）→ 调试工具跟随接力
+    onActivated: () => devtools.follow(),
   });
 
   const updater = new Updater({
@@ -188,7 +209,16 @@ export function createShell(config: ShellConfig): ShellHandle {
     await store.load();
     const bounds = await loadWindowState();
 
-    installAppMenu();
+    installAppMenu({
+      // 帮助→欢迎：经 app:navigate 事件让渲染端跳转（置 hash + 激活 feature 标签）
+      navigate: route => sendEvent('app:navigate', { route }),
+      // 帮助→检查更新：壳内更新器状态机（无 feed 恒 disabled → 对话框显示"暂无"）
+      checkUpdate: () => updater.check(),
+      // 帮助/视图→切换开发人员工具：与 F12 同一状态机（Ctrl+Shift+I 加速器在此项上）
+      toggleDevtools: () => {
+        if (!app.isPackaged) devtools.toggle();
+      },
+    });
     installContextMenu();
 
     showSplash();
@@ -201,7 +231,21 @@ export function createShell(config: ShellConfig): ShellHandle {
     });
 
     // 标签宿主：WebContentsView 托管（决议 D1），chrome 高度与渲染端三行布局一致
-    const host = new TabHost({ window: mainWindow, chromeHeight: 108, registry: tabRegistry });
+    const host = new TabHost({
+      window: mainWindow,
+      chromeHeight: 108,
+      registry: tabRegistry,
+      // web 视图内的 F12（外部页面无渲染层代码，主进程 before-input 拦截 → 同一状态机）
+      toggleDevtools: () => {
+        if (!app.isPackaged) devtools.toggle();
+      },
+      // 视图实底色（与 tailwind token 一致：graphite-900 / mist）——消除切换首帧闪烁
+      backgroundColor: () => {
+        const theme = store.get().appearance.theme;
+        const dark = theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors);
+        return dark ? '#141D27' : '#F4F6F9';
+      },
+    });
     tabHost = host;
     mainWindow.on('resize', () => host.relayout());
     host.sync(tabRegistry.snapshot());

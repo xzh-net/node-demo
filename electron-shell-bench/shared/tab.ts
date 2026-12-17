@@ -9,7 +9,7 @@ export interface TabRecord {
   id: string;
   kind: TabKind;
   title: string;
-  /** feature 页对应的 hash 路由（#/、#/about、#/settings） */
+  /** feature 页对应的 hash 路由（#/、#/settings） */
   route?: string;
   /** web 页当前地址 */
   url?: string;

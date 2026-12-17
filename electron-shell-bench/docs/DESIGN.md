@@ -88,7 +88,7 @@ main.ts
 
 ```
 TabRegistry（主进程，纯数据可单测）
-  ├ feature 标签：home/about/settings —— 不可关，payload 是 route（hash）
+  ├ feature 标签：home/settings —— 不可关，payload 是 route（hash）
   └ web 标签：受 maxTabs 约束，payload 是 url/导航态
         │ snapshot 推送
 TabHost（主进程，WebContentsView 池）

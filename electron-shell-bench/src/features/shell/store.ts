@@ -3,6 +3,7 @@
 // 等权威推送回填，不自己猜状态）。revision 用于丢弃乱序的旧快照。
 
 import { create } from 'zustand';
+import { isTabsSnapshot } from '../../../shared/tab.ts';
 import type { TabRecord, TabsSnapshot } from '../../../shared/tab.ts';
 
 interface ShellState {
@@ -30,6 +31,7 @@ export const useShellStore = create<ShellState>((set, get) => ({
   maximized: false,
 
   applySnapshot(snapshot) {
+    if (!isTabsSnapshot(snapshot)) return; // 信任边界：非法载荷直接丢弃（guard 约定落地）
     if (snapshot.revision < get().revision) return; // 丢弃过期快照
     set({ tabs: snapshot.tabs, activeId: snapshot.activeId, revision: snapshot.revision });
   },

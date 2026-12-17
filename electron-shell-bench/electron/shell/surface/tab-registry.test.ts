@@ -15,20 +15,20 @@ describe('TabRegistry（主进程权威状态）', () => {
   it('播种 feature 标签，默认激活第一个，且幂等', () => {
     const { registry, published } = makeRegistry();
     registry.seedFeatures([
-      { id: 'home', route: '#/', title: '首页' },
+      { id: 'home', route: '#/', title: '欢迎' },
       { id: 'about', route: '#/about', title: '关于' },
     ]);
     expect(registry.count()).toBe(2);
     expect(registry.active()?.id).toBe('home');
 
-    registry.seedFeatures([{ id: 'home', route: '#/', title: '首页' }]);
+    registry.seedFeatures([{ id: 'home', route: '#/', title: '欢迎' }]);
     expect(registry.count()).toBe(2); // 不重复
     expect(published.length).toBe(2);
   });
 
   it('每次变更都发布新快照，revision 单调递增', () => {
     const { registry, published } = makeRegistry();
-    registry.seedFeatures([{ id: 'home', route: '#/', title: '首页' }]);
+    registry.seedFeatures([{ id: 'home', route: '#/', title: '欢迎' }]);
     registry.create('https://a.example/');
     registry.create('https://b.example/');
 
@@ -39,7 +39,7 @@ describe('TabRegistry（主进程权威状态）', () => {
 
   it('maxTabs 上限：超出即抛错', () => {
     const { registry } = makeRegistry(2);
-    registry.seedFeatures([{ id: 'home', route: '#/', title: '首页' }]);
+    registry.seedFeatures([{ id: 'home', route: '#/', title: '欢迎' }]);
     registry.create('https://a.example/');
     registry.create('https://b.example/');
     expect(() => registry.create('https://c.example/')).toThrow(/上限/);
@@ -50,7 +50,7 @@ describe('TabRegistry（主进程权威状态）', () => {
   it('feature 标签不可关闭；关闭激活的 web 标签自动切到剩余第一个', () => {
     const { registry } = makeRegistry();
     registry.seedFeatures([
-      { id: 'home', route: '#/', title: '首页' },
+      { id: 'home', route: '#/', title: '欢迎' },
       { id: 'about', route: '#/about', title: '关于' },
     ]);
     expect(registry.close('home')).toBe(false);
@@ -66,14 +66,14 @@ describe('TabRegistry（主进程权威状态）', () => {
 
   it('activate 不存在的 id 返回 false', () => {
     const { registry } = makeRegistry();
-    registry.seedFeatures([{ id: 'home', route: '#/', title: '首页' }]);
+    registry.seedFeatures([{ id: 'home', route: '#/', title: '欢迎' }]);
     expect(registry.activate('nope')).toBe(false);
     expect(registry.active()?.id).toBe('home');
   });
 
   it('update 局部补丁不动其余字段，缺失 id 静默忽略', () => {
     const { registry } = makeRegistry();
-    registry.seedFeatures([{ id: 'home', route: '#/', title: '首页' }]);
+    registry.seedFeatures([{ id: 'home', route: '#/', title: '欢迎' }]);
     const web = registry.create('https://a.example/');
     registry.update(web.id, { loading: false, canGoBack: true });
 
@@ -88,9 +88,9 @@ describe('TabRegistry（主进程权威状态）', () => {
 
   it('快照是副本，外部改动不影响内部状态', () => {
     const { registry } = makeRegistry();
-    registry.seedFeatures([{ id: 'home', route: '#/', title: '首页' }]);
+    registry.seedFeatures([{ id: 'home', route: '#/', title: '欢迎' }]);
     const snapshot = registry.snapshot();
     snapshot.tabs[0].title = '篡改';
-    expect(registry.get('home')?.title).toBe('首页');
+    expect(registry.get('home')?.title).toBe('欢迎');
   });
 });

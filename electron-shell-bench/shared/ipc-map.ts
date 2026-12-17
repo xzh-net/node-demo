@@ -16,6 +16,13 @@ export interface AppInfo {
   packaged: boolean;
 }
 
+/** 调试工具状态（两通道之层1：动态绑定）——open=当前是否有调试窗口；
+ *  target=它绑定在谁身上（host=宿主页，web=当前 web 标签的视图）。 */
+export interface DevtoolsState {
+  open: boolean;
+  target: 'host' | 'web' | null;
+}
+
 /** settings:get 的载荷：设置本体 + 分区列表（壳分区 + 业务注入分区，含展示名）。 */
 export interface SettingsPayload {
   settings: AppSettings;
@@ -24,10 +31,10 @@ export interface SettingsPayload {
 
 export interface IpcMap {
   'app:info': { args: []; result: AppInfo };
-  // ping 用于渲染端测量 IPC 往返延迟：回显入参并附主进程时钟。
-  'app:ping': { args: [sentAt: number]; result: { echo: number; serverTime: number } };
-  // dev 专属：切换开发者工具（主进程按 isPackaged 二次把关，生产恒 { open: false }）
-  'app:toggle-devtools': { args: []; result: { open: boolean } };
+  // dev 专属：切换开发者工具（动态绑定——目标=当前激活页，停靠窗口内 Dock side 用户自选；主进程按 isPackaged 把关）
+  'app:toggle-devtools': { args: []; result: DevtoolsState };
+  // 查询调试工具状态（e2e/未来 UI 指示器用；生产恒 { open: false, target: null }）
+  'app:devtools-state': { args: []; result: DevtoolsState };
   'settings:get': { args: []; result: SettingsPayload };
   'settings:update': { args: [patch: SettingsPatch]; result: SettingsPayload };
 
@@ -60,4 +67,6 @@ export interface EventPayloadMap {
   'tabs:state': TabsSnapshot;
   'window:maximize-state': boolean;
   'update:status-changed': UpdateStatus;
+  /** 菜单/系统发起的页面跳转（如帮助→欢迎），渲染端置 hash 并激活对应 feature 标签 */
+  'app:navigate': { route: string };
 }

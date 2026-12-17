@@ -1,6 +1,7 @@
-// IPC 入参浅校验器：只查形状（类型/枚举/区间），不查语义。
+// IPC 入参浅校验器：只查形状（类型/区间），不查语义。
 // 深层路径安全（文件路径、URL 资源）由调用方在业务层用专门的校验处理。
 // 约定：校验失败一律 throw，消息由 defineHandler 统一加前缀并脱敏。
+// （瘦身记录：bool/arr/arrayOf/enumOf 四个零调用项已删除——YAGNI，需要时按同风格补回。）
 
 export function str(input: unknown, name = '参数'): string {
   if (typeof input !== 'string') throw new Error(`${name} 必须是字符串`);
@@ -13,10 +14,6 @@ export function nonEmptyStr(input: unknown, name = '参数'): string {
   return value;
 }
 
-export function bool(input: unknown, name = '参数'): boolean {
-  if (typeof input !== 'boolean') throw new Error(`${name} 必须是布尔值`);
-  return input;
-}
 
 export function num(
   input: unknown,
@@ -42,22 +39,5 @@ export function obj(input: unknown, name = '参数'): Record<string, unknown> {
   return input as Record<string, unknown>;
 }
 
-export function arr(input: unknown, name = '参数'): unknown[] {
-  if (!Array.isArray(input)) throw new Error(`${name} 必须是数组`);
-  return input;
-}
 
-export function arrayOf<T>(
-  input: unknown,
-  item: (value: unknown, index: number) => T,
-  name = '参数',
-): T[] {
-  return arr(input, name).map(item);
-}
 
-export function enumOf<T extends string>(input: unknown, allowed: readonly T[], name = '参数'): T {
-  if (typeof input !== 'string' || !(allowed as readonly string[]).includes(input)) {
-    throw new Error(`${name} 必须是 ${allowed.join(' / ')} 之一`);
-  }
-  return input as T;
-}

@@ -49,7 +49,7 @@ electron-shell-bench/
 ├── src/                     # 渲染端（React 19 + Tailwind）
 │   ├── features/shell/      #   TabBar、Navbar、WindowControls、状态镜像 store
 │   ├── features/settings/   #   设置页（分类导航 + 五种手写控件 + 搜索 catalog）
-│   └── pages/               #   演示静态页（Home 自检面板 / About）
+│   └── pages/               #   欢迎页（hash #/）
 ├── preload.ts               # 极简泛型桥（invoke / on，零通道镜像）
 ├── e2e/                     # Playwright 冒烟
 └── docs/                    # 设计文档、开发规范、架构与移植指南

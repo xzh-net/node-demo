@@ -4,7 +4,7 @@
 // - 导航/标题/加载态事件回灌注册表（经 onNavState → registry.update → 推送）
 // - 打开新窗口/新标签一律走 safe-open 白名单
 
-import { WebContentsView, type BrowserWindow, type WebContents } from 'electron';
+import { app, WebContentsView, type BrowserWindow, type WebContents } from 'electron';
 import type { TabRecord, TabsSnapshot } from '../../../shared/tab.ts';
 import { logWarn } from '../logging.ts';
 import { openExternalSafely } from '../safe-open.ts';
@@ -15,6 +15,10 @@ export interface TabHostDeps {
   /** 固定 chrome 总高度（标题栏 + 标签栏 + 地址栏） */
   chromeHeight: number;
   registry: TabRegistry;
+  /** web 视图内按 F12（外部页面没有渲染层代码，由主进程 before-input 拦截）→ 调试状态机 */
+  toggleDevtools(): void;
+  /** 视图实底色（按当前主题解析）——消除切换首帧透出底下的闪烁（electron#43961 社区修法） */
+  backgroundColor(): string;
 }
 
 function navigationState(contents: WebContents): { canGoBack: boolean; canGoForward: boolean } {
@@ -32,13 +36,15 @@ export class TabHost {
     this.deps = deps;
   }
 
-  /** 按注册表快照同步视图：激活标签是 web → 显示并置顶；否则全部隐藏。 */
+  /** 按注册表快照同步视图：激活标签是 web → 显示、置顶并聚焦（浏览器惯例）；
+   *  否则全部隐藏并把焦点还给宿主页（保证宿主 F12/输入可用）。 */
   sync(snapshot: TabsSnapshot): void {
     const active = snapshot.tabs.find(tab => tab.id === snapshot.activeId);
     if (active && active.kind === 'web') {
       this.show(active.id);
     } else {
       this.hideAll();
+      if (!this.deps.window.isDestroyed()) this.deps.window.webContents.focus();
     }
   }
 
@@ -87,19 +93,42 @@ export class TabHost {
       return { action: 'deny' };
     });
 
+    // web 视图内的 F12（dev 专属）：外部页面无渲染层代码，主进程输入拦截 →
+    // 与宿主 F12/菜单 Ctrl+Shift+I 汇入同一动态绑定状态机。
+    // 只拦 F12（Ctrl+Shift+I 归菜单加速器，避免双路径同按一次互相抵消）。
+    if (!app.isPackaged) {
+      contents.on('before-input-event', (event, input) => {
+        if (input.type === 'keyDown' && input.key === 'F12') {
+          event.preventDefault();
+          this.deps.toggleDevtools();
+        }
+      });
+    }
+
+    // 关闭调试面板后重新铺排（让位期间 bounds 由 Electron 停靠分栏管理）
+    contents.on('devtools-closed', () => {
+      if (this.views.get(registryId) === view) this.relayout();
+    });
+
     if (tab.url) void contents.loadURL(tab.url);
     return view;
   }
 
-  /** 显示指定 web 标签（其余隐藏），并置顶该视图。 */
+  /** 显示指定 web 标签：先亮新的、再藏其余（合成器全程至少一个视图在位——
+   *  消除 hideAll 先行导致的"一帧无标签可见"空窗闪烁，electron#43961 / 社区修法）；
+   *  每次显示刷新实底色（首帧不透出底下内容）。 */
   show(tabId: string): void {
     const view = this.views.get(tabId);
     if (!view) return;
-    this.hideAll();
     this.layoutView(view);
     // 重新 addChildView 会把已有子视图移到最上层（叠加在渲染层之上）
     this.deps.window.contentView.addChildView(view);
-    view.setVisible(true);
+    view.setBackgroundColor(this.deps.backgroundColor());
+    view.setVisible(true); // ① 先亮新标签
+    for (const [id, other] of this.views) {
+      if (id !== tabId) other.setVisible(false); // ② 再藏其余
+    }
+    if (!view.webContents.isDestroyed()) view.webContents.focus();
   }
 
   hideAll(): void {
@@ -148,6 +177,10 @@ export class TabHost {
   }
 
   private layoutView(view: WebContentsView): void {
+    // 停靠让位：调试面板以 mode:'bottom' 停靠时，Electron 接管该视图与面板的
+    // 分栏 bounds——我们再写全屏 bounds 会把面板盖住（实测策略）。面板关闭后
+    // 经 devtools-closed → relayout 恢复正常铺排。
+    if (!view.webContents.isDestroyed() && view.webContents.isDevToolsOpened()) return;
     const [width, height] = this.deps.window.getContentSize();
     view.setBounds({
       x: 0,

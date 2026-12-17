@@ -14,6 +14,8 @@ export interface SurfaceDeps {
   /** host 在主窗口创建后才存在（IPC 只可能来自已加载的渲染端，天然晚于窗口） */
   getHost(): TabHost | null;
   getSettings(): AppSettings;
+  /** 激活页变化（切换/新建/关闭回落）后的钩子——调试工具跟随接力用 */
+  onActivated?(): void;
 }
 
 export function registerSurfaceHandlers(deps: SurfaceDeps): void {
@@ -35,6 +37,7 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
     deps.getHost()?.ensureView(tab);
     registry.activate(tab.id);
     syncHost();
+    deps.onActivated?.();
     return tab;
   });
 
@@ -48,6 +51,7 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
     }
     deps.getHost()?.destroy(tabId);
     syncHost();
+    deps.onActivated?.(); // 关闭可能触发回落切换（active 变化）
     return { ok: true } as const;
   });
 
@@ -56,6 +60,7 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
     const tabId = nonEmptyStr(payload.tabId, '标签编号');
     if (!registry.activate(tabId)) throw new Error('标签不存在');
     syncHost();
+    deps.onActivated?.();
     return { ok: true } as const;
   });
 
@@ -79,6 +84,7 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
     deps.getHost()?.ensureView(tab);
     registry.activate(tab.id);
     syncHost();
+    deps.onActivated?.();
     return { ok: true as const, tabId: tab.id };
   });
 

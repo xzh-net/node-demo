@@ -16,9 +16,20 @@ const at = (relative: string): string => fileURLToPath(new URL(relative, import.
 // 这里把每次启动排进一条 Promise 链，保证"先杀干净、再拉起来"。
 let startChain: Promise<void> = Promise.resolve();
 function queueStartup(startup: () => Promise<void>): void {
-  startChain = startChain.then(() => startup()).catch(error => {
-    console.error('[shellbench] Electron 启动失败：', error);
-  });
+  startChain = startChain
+    .then(async () => {
+      // 自愈：上一个 electron 已死但插件仍持有其 pid → startup 内部的
+      // taskkill 会抛"找不到进程"并永久卡死启动链（实测）——先清掉死引用。
+      const tracked = (process as { electronApp?: { exitCode: number | null; killed: boolean } })
+        .electronApp;
+      if (tracked && (tracked.exitCode !== null || tracked.killed)) {
+        delete (process as unknown as Record<string, unknown>).electronApp;
+      }
+      await startup();
+    })
+    .catch(error => {
+      console.error('[shellbench] Electron 启动失败：', error);
+    });
 }
 
 export default defineConfig({
