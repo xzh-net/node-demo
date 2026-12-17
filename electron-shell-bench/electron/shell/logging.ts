@@ -1,4 +1,4 @@
-// 壳级日志与全局崩溃捕获（本项目自研——两个参考项目都没有集中日志）。
+// 壳级日志与全局崩溃捕获（壳自研的集中式观测能力）。
 // - 单文件滚动：shellbench.log 超过 2MB 向后轮转，保留 3 份
 // - 全局兜底：uncaughtException / unhandledRejection 记录后继续运行（桌面应用宁可带病运行也不闪退）
 // - 渲染进程崩溃由 window.ts 监听 render-process-gone 后调用 logError

@@ -70,7 +70,6 @@ electron-shell-bench/
 | [`docs/设计文档.md`](./docs/设计文档.md) | 完整设计、方案比较与决策记录（D1–D6）、P0/P1 范围 |
 | [`docs/DESIGN.md`](./docs/DESIGN.md) | 壳架构详解与移植指南 |
 | [`docs/DEVELOPMENT.md`](./docs/DEVELOPMENT.md) | 开发规范（目录规则、命名、加业务模块的流程） |
-| [`docs/G-PATTERNS.md`](./docs/G-PATTERNS.md) | 参考项目（-g）的模式借鉴备忘——只记思想出处，不含代码 |
 | [`docs/任务清单.md`](./docs/任务清单.md) | P0/P1 进度与变更记录 |
 
 ## 环境变量
