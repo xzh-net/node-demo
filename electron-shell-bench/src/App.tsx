@@ -17,6 +17,7 @@ import { TabBar } from './features/shell/TabBar.tsx';
 import { WindowControls } from './features/shell/WindowControls.tsx';
 import { useShellStore } from './features/shell/store.ts';
 import { TitlebarMenus } from './features/shell/TitlebarMenus.tsx';
+import { TitlebarPills } from './features/shell/TitlebarPills.tsx';
 import { Logo } from './components/Logo.tsx';
 import { getPages, registerPage } from './page-registry.ts';
 
@@ -212,6 +213,8 @@ export default function App() {
         >
           <Logo size={18} />
         </div>
+        {/* 顶栏占位条：双 pill + 命令面板入口（占位语义，接缝在 TitlebarPills.tsx） */}
+        <TitlebarPills />
         {/* 自绘菜单栏（方案①）：标签来自主进程 menu:list，点击弹原生子菜单。
             页面导航不再放顶栏——feature 标签常驻标签栏，是页面切换的唯一入口（去重）。 */}
         <div className="flex items-center pl-2">
