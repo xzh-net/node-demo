@@ -1,6 +1,6 @@
 // 设置搜索 catalog（手工维护）：
 // 把"分类内的单个控件"拍平成可检索条目——搜索词能命中具体设置项，
-// 而不只命中分类名。新增控件时必须在此登记（DEVELOPMENT.md 约定）。
+// 而不只命中分类名。新增控件时必须在此登记（开发规范.md 约定）。
 
 export interface CatalogEntry {
   section: string;

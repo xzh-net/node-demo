@@ -4,7 +4,7 @@
 //   2) 入参/返回由 IpcMap 类型对齐（漏写契约编译不过）
 //   3) 错误出口统一：scrub 脱敏 + shellbench:通道 前缀 + cause 保留给日志
 //   4) 业务 handler 不需要自己 try/catch 这套样板
-// 全仓禁止绕过本函数直接 ipcMain.handle（见 docs/DEVELOPMENT.md）。
+// 全仓禁止绕过本函数直接 ipcMain.handle（见 docs/开发规范.md）。
 
 import { ipcMain } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
