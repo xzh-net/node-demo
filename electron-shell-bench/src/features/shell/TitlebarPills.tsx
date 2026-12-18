@@ -1,9 +1,8 @@
-// 顶栏占位条（方案 A 选择性复刻 marudesk TitleBar 左组）：
-// 两个占位 pill（profile/workspace 语义待业务接入）+ 命令面板入口。
-// 下拉用轻量 popover（useState + 点击外部/Esc 关闭），不搬 marudesk 完整 ContextMenu——占位即目的。
+// 顶栏占位条（方案 A 顶栏左区）：两个占位 pill（profile/workspace 语义待业务接入）+ 命令面板入口。
+// 下拉用轻量 popover（useState + 点击外部/Esc 关闭），不引入完整菜单组件（portal/焦点遍历占位期用不上）。
 // ⚠ 高度约束：菜单向下展开，但 WebContentsView 从 y=CHROME_HEIGHT(108) 起覆盖渲染层——
 //   每个菜单最多 2 项（总高须停在 72px 的 chrome 余量内）；将来菜单要加长，
-//   需接入"开菜单时隐藏 web 视图"的接缝（marudesk browser:set-occluder 同款）。
+//   需接入"开菜单时暂时隐藏 web 视图"的接缝（开菜单 → 隐藏视图 → 关菜单 → 恢复）。
 // 全部 no-drag（位于拖拽区内）；颜色取 token；亮暗双主题。
 
 import { useEffect, useRef, useState } from 'react';

@@ -1,4 +1,4 @@
-// 左侧竖栏（方案 A 机制化模仿 marudesk InstrumentRail）：
+// 左侧竖栏（方案 A 布局骨架：60px 全高图标栏，出处与决策见任务清单变更记录）：
 // 60px 宽、18px 图标 + 11px 标签竖排、激活 = 淡底 + 主题色 + 左缘 2×20px 竖条；
 // 宽度取共享常量 RAIL_WIDTH（与主进程视图让位、标题栏 logo 槽三处同源）。
 // 点击语义与 TabBar.handleActivate 一致：置 hash + 按 route 激活 feature 标签；
@@ -17,7 +17,9 @@ const ITEM_ACTIVE =
 
 export function Rail({ route }: { route: string }) {
   const tabs = useShellStore(state => state.tabs);
+  const activeId = useShellStore(state => state.activeId);
   const activateTab = useShellStore(state => state.activateTab);
+  const activeTab = tabs.find(tab => tab.id === activeId) ?? null;
 
   const activate = (item: RailItem): void => {
     if (!item.route) return; // 占位项：待业务接入（rail-items.ts）
@@ -28,7 +30,14 @@ export function Rail({ route }: { route: string }) {
   };
 
   const renderItem = (item: RailItem) => {
-    const active = item.route !== undefined && route === item.route;
+    // 激活态以主进程 activeId 为准（状态镜像 §5，与 TabBar 同则）：web 标签激活时
+    // hash 不变，只比对 hash 会残留 feature 高亮；快照未到（activeTab 空）退回 hash，
+    // 保证首帧即有正确指示。
+    const active =
+      item.route !== undefined &&
+      (activeTab
+        ? activeTab.kind === 'feature' && activeTab.route === item.route
+        : route === item.route);
     const Icon = item.icon;
     return (
       <button

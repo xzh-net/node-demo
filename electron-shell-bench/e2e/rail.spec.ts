@@ -38,6 +38,13 @@ test('左竖栏：60px 宽、欢迎/设置可点导航、设置钉底', async ()
     await rail.getByRole('button', { name: '欢迎' }).click();
     await expect.poll(() => new URL(window.url()).hash).toBe('#/');
     await expect(window.getByText('通用 Electron 桌面应用壳')).toBeVisible();
+    await expect(rail.getByRole('button', { name: '欢迎' })).toHaveAttribute('aria-pressed', 'true');
+
+    // 状态镜像（评审修复）：切到 web 标签后 hash 不变，但竖栏不得残留 feature 高亮——
+    // 激活态以主进程 activeId 为准（TabBar 同则），否则竖栏谎称"当前就在这页"
+    await window.getByTestId('tab-bar').getByLabel('新建标签页').click();
+    await expect(rail.getByRole('button', { name: '欢迎' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(rail.getByRole('button', { name: '设置' })).toHaveAttribute('aria-pressed', 'false');
   } finally {
     await app.close();
   }

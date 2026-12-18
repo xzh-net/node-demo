@@ -1,6 +1,7 @@
 // 竖栏配置——占位数据与骨架分离（方案 A 核心约定）：
 // 后续业务扩展只改这份数据（或换成 page-registry 派生），Rail 组件不动。
 // route 缺省 = 占位项：外观与真项一致，点击 no-op（title 提示），等业务接入。
+// 有 route 的项必须与 electron/index.ts 的 featureTabs 成对（开发规范 §10 第 4 步）。
 
 import type { LucideIcon } from 'lucide-react';
 import { FolderTree, Globe, House, MessageSquare, SlidersHorizontal, Terminal } from 'lucide-react';
