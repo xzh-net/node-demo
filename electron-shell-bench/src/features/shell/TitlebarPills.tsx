@@ -1,38 +1,31 @@
-// 顶栏占位条（方案 A 顶栏左区）：两个占位 pill（profile/workspace 语义待业务接入）+ 命令面板入口。
-// 下拉用轻量 popover（useState + 点击外部/Esc 关闭），不引入完整菜单组件（portal/焦点遍历占位期用不上）。
-// ⚠ 高度约束：菜单向下展开，但 WebContentsView 从 y=CHROME_HEIGHT(108) 起覆盖渲染层——
-//   每个菜单最多 2 项（总高须停在 72px 的 chrome 余量内）；将来菜单要加长，
-//   需接入"开菜单时暂时隐藏 web 视图"的接缝（开菜单 → 隐藏视图 → 关菜单 → 恢复）。
+// 顶栏占位条（方案 A 顶栏左区）：单 pill「工作空间」+ 命令面板入口。
+// 工作空间菜单为纯占位（裁定：只有菜单即可，不接真实功能）：
+//   切换 = 仅移动勾选（纯前端状态、无持久化）；新建/重命名/删除只在菜单出现、点击即收起。
+// ⚠ 高度约束：菜单 6 行展开越过 y=CHROME_HEIGHT(108)——在 web 标签下打开时，
+//   超出部分会被 WebContentsView 遮盖（占位期已知限制）；彻底解决需接
+//   "开菜单时暂时隐藏 web 视图"的接缝（开菜单 → 隐藏视图 → 关菜单 → 恢复）。
 // 全部 no-drag（位于拖拽区内）；颜色取 token；亮暗双主题。
 
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Command, Layers, UserRound } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { Check, ChevronDown, Command, Layers, Pencil, Plus, Trash2 } from 'lucide-react';
 
-interface PillSpec {
-  id: string;
-  label: string;
-  icon: LucideIcon;
-  /** 占位菜单项（≤2，见文件头高度约束） */
-  menuItems: readonly string[];
-}
-
-const PILLS: readonly PillSpec[] = [
-  { id: 'profile', label: 'Default', icon: UserRound, menuItems: ['占位操作 A', '占位操作 B'] },
-  { id: 'workspace', label: '选型', icon: Layers, menuItems: ['占位选项甲', '占位选项乙'] },
-];
+/** 占位工作空间列表（纯前端状态；业务接入时换真实数据源，组件不动） */
+const WORKSPACES = ['默认', '备选'] as const;
 
 const PILL_CLASS =
   'no-drag inline-flex h-7 min-w-0 items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 pl-2 pr-1.5 text-xs text-slate-600 transition-colors hover:border-slate-300 hover:bg-white hover:text-graphite focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-500/40 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:border-white/20 dark:hover:bg-white/10 dark:hover:text-white';
 const PILL_OPEN_CLASS =
   'border-slate-300 bg-white text-graphite dark:border-white/20 dark:bg-white/10 dark:text-white';
 const MENU_CLASS =
-  'absolute left-0 top-full z-20 mt-1 min-w-[160px] rounded-md border border-slate-200 bg-white py-1 shadow-pop dark:border-white/10 dark:bg-graphite-800';
-const MENU_ITEM_CLASS =
-  'flex h-7 w-full items-center px-2 text-left text-xs text-slate-600 transition-colors hover:bg-slate-100 hover:text-graphite focus-visible:outline-none focus-visible:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white dark:focus-visible:bg-white/10';
+  'absolute left-0 top-full z-20 mt-1 min-w-[180px] rounded-md border border-slate-200 bg-white py-1 shadow-pop dark:border-white/10 dark:bg-graphite-800';
+const ROW_CLASS =
+  'flex h-7 w-full items-center gap-2 px-2 text-left text-xs text-slate-600 transition-colors hover:bg-slate-100 hover:text-graphite focus-visible:outline-none focus-visible:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white dark:focus-visible:bg-white/10';
+const ACTION_CLASS = `${ROW_CLASS} text-slate-500 dark:text-slate-400`;
+const ICON_SLOT = 'flex h-4 w-4 shrink-0 items-center justify-center';
 
-function Pill({ spec }: { spec: PillSpec }) {
+function WorkspacePill() {
   const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0); // 占位切换：只动勾选，无持久化
   const rootRef = useRef<HTMLDivElement>(null);
 
   // 打开期间：点击外部 / Escape 关闭
@@ -52,35 +45,63 @@ function Pill({ spec }: { spec: PillSpec }) {
     };
   }, [open]);
 
-  const Icon = spec.icon;
+  const close = (): void => setOpen(false);
+
   return (
     <div className="relative" ref={rootRef}>
       <button
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={spec.label}
-        title={spec.label}
+        aria-label="工作空间"
+        title="工作空间（占位，待业务接入）"
         className={`${PILL_CLASS} ${open ? PILL_OPEN_CLASS : ''}`}
         onClick={() => setOpen(value => !value)}
       >
-        <Icon size={14} aria-hidden="true" />
-        <span className="max-w-[140px] truncate font-medium">{spec.label}</span>
+        <Layers size={14} aria-hidden="true" />
+        <span className="max-w-[140px] truncate font-medium">工作空间</span>
         <ChevronDown size={13} className="text-slate-400 dark:text-slate-500" aria-hidden="true" />
       </button>
       {open && (
-        <div role="menu" aria-label={`${spec.label} 菜单`} className={MENU_CLASS}>
-          {spec.menuItems.map(item => (
+        <div role="menu" aria-label="工作空间菜单" className={MENU_CLASS}>
+          {WORKSPACES.map((name, index) => (
             <button
-              key={item}
+              key={name}
               type="button"
-              role="menuitem"
-              className={MENU_ITEM_CLASS}
-              onClick={() => setOpen(false)}
+              role="menuitemradio"
+              aria-checked={index === activeIndex}
+              title="切换（占位：仅本地勾选）"
+              className={ROW_CLASS}
+              onClick={() => {
+                setActiveIndex(index);
+                close();
+              }}
             >
-              {item}
+              <span className={ICON_SLOT} aria-hidden="true">
+                {index === activeIndex && <Check size={14} strokeWidth={2.5} />}
+              </span>
+              {name}
             </button>
           ))}
+          <div className="my-1 border-t border-slate-200 dark:border-white/10" aria-hidden="true" />
+          <button type="button" role="menuitem" title="占位，待业务接入" className={ACTION_CLASS} onClick={close}>
+            <span className={ICON_SLOT} aria-hidden="true">
+              <Plus size={14} />
+            </span>
+            新建…
+          </button>
+          <button type="button" role="menuitem" title="占位，待业务接入" className={ACTION_CLASS} onClick={close}>
+            <span className={ICON_SLOT} aria-hidden="true">
+              <Pencil size={14} />
+            </span>
+            重命名…
+          </button>
+          <button type="button" role="menuitem" title="占位，待业务接入" className={`${ACTION_CLASS} text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300`} onClick={close}>
+            <span className={ICON_SLOT} aria-hidden="true">
+              <Trash2 size={14} />
+            </span>
+            删除「{WORKSPACES[1]}」
+          </button>
         </div>
       )}
     </div>
@@ -91,9 +112,7 @@ export function TitlebarPills() {
   const [paletteOpen, setPaletteOpen] = useState(false); // 占位态：仅演示可点，待业务接入
   return (
     <div className="flex items-center gap-1.5 pl-2">
-      {PILLS.map(spec => (
-        <Pill key={spec.id} spec={spec} />
-      ))}
+      <WorkspacePill />
       <button
         type="button"
         aria-label="命令面板（占位）"
