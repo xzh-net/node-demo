@@ -1,7 +1,9 @@
 // 应用菜单与右键菜单：
-// - 顶级菜单五项：文件/编辑/视图/窗口/帮助（用户裁定恢复）——标题栏自绘菜单
-//   （menu:list/menu:popup）逐项渲染；点击弹出的是该项的二级子菜单本身
-//   （menu:popup 直弹 submenu，无"▸"入口行造成的三级观感）
+// - 顶级菜单两项：视图/帮助（用户裁定收敛）——标题栏自绘菜单（menu:list/menu:popup）
+//   逐项渲染；点击弹出的是该项的二级子菜单本身（menu:popup 直弹 submenu，
+//   无"▸"入口行造成的三级观感）
+// - 右键编辑菜单（installContextMenu）独立保留：剪切/复制/粘贴等编辑操作的
+//   唯一菜单入口（地址栏与内嵌网页依赖它）
 // - 刻意不放 Ctrl+T 之类的应用快捷键：菜单加速器会抢走渲染端 keydown，
 //   新建标签等本地快捷键由渲染端处理（shared/shortcuts.ts 匹配）；
 //   F12 同理由渲染端独占（菜单只保留 toggleDevTools 的默认 Ctrl+Shift+I）
@@ -111,20 +113,10 @@ async function showCheckUpdate(checkUpdate: () => Promise<UpdateStatus>): Promis
 }
 
 export function installAppMenu(options: AppMenuOptions = {}): void {
-  // 顶级菜单五项（用户裁定恢复）：文件/编辑/视图/窗口/帮助。
+  // 顶级菜单两项（用户裁定收敛）：视图/帮助。
   // menu:popup 弹的是各项的二级子菜单本身（无三级入口行）；
-  // 编辑类同时保留右键菜单入口，F12 归渲染端、Ctrl+Shift+I 随帮助项的 role。
+  // 编辑操作只走右键菜单（installContextMenu），F12 归渲染端、Ctrl+Shift+I 随帮助项的 role。
   const menu = Menu.buildFromTemplate([
-    {
-      label: '文件',
-      submenu: [
-        { role: 'minimize', label: '最小化' },
-        { role: 'close', label: '关闭窗口' },
-        { type: 'separator' },
-        { role: 'quit', label: '退出 ShellBench' },
-      ],
-    },
-    { label: '编辑', submenu: editTemplate() },
     {
       label: '视图',
       submenu: [
@@ -137,10 +129,6 @@ export function installAppMenu(options: AppMenuOptions = {}): void {
         { type: 'separator' },
         { role: 'togglefullscreen', label: '全屏切换' },
       ],
-    },
-    {
-      label: '窗口',
-      submenu: [{ role: 'minimize', label: '最小化' }, { role: 'zoom', label: '缩放' }],
     },
     {
       label: '帮助',

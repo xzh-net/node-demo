@@ -273,7 +273,7 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     const menus = (await invokeOn(window, 'menu:list')) as unknown as {
       items: Array<{ label: string }>;
     };
-    expect(menus.items.map(item => item.label)).toEqual(['文件', '编辑', '视图', '窗口', '帮助']);
+    expect(menus.items.map(item => item.label)).toEqual(['视图', '帮助']);
     // 末步点击：帮助 → 直弹二级子菜单（欢迎/切换开发人员工具/检查更新/关于，无三级；其后清理只有 app.close）
     await window.getByText('帮助', { exact: true }).click();
   } finally {
