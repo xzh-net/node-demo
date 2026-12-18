@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import type { InvokeChannel } from '../../shared/ipc-channels.ts';
 import type { ChannelHandler } from '../../shared/ipc.ts';
 import type { SettingsPayload } from '../../shared/ipc-map.ts';
-import { SHELL_SECTIONS, type AppSettings } from '../../shared/settings.ts';
+import { CHROME_HEIGHT, RAIL_WIDTH, SHELL_SECTIONS, type AppSettings } from '../../shared/settings.ts';
 import type { TabsSnapshot } from '../../shared/tab.ts';
 import type { UpdateStatus } from '../../shared/update.ts';
 import { toScrubbedMessage } from '../../shared/to-message.ts';
@@ -233,10 +233,11 @@ export function createShell(config: ShellConfig): ShellHandle {
       onMaximizeChange: maximized => sendEvent('window:maximize-state', maximized),
     });
 
-    // 标签宿主：WebContentsView 托管（决议 D1），chrome 高度与渲染端三行布局一致
+    // 标签宿主：WebContentsView 托管（决议 D1），chrome 高度/竖栏宽度与渲染端布局一致
     const host = new TabHost({
       window: mainWindow,
-      chromeHeight: 108,
+      chromeHeight: CHROME_HEIGHT,
+      railWidth: RAIL_WIDTH,
       registry: tabRegistry,
       // web 视图内的 F12（外部页面无渲染层代码，主进程 before-input 拦截 → 同一状态机）
       toggleDevtools: () => {

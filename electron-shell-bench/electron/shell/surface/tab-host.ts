@@ -1,6 +1,7 @@
 // WebContentsView 托管（决议 D1：只有 web 标签拥有视图）。
 // - 视图无 preload、无 bridge——外部站点拿不到任何 IPC 能力
-// - 布局：视图铺在固定 chrome（标题栏+标签栏+地址栏）之下，窗口 resize 时重排
+// - 布局：视图铺在固定 chrome（标题栏+标签栏+地址栏）之下、左竖栏（RAIL_WIDTH）之右，
+//   窗口 resize 时重排（几何规则抽 computeViewBounds 纯函数，见 view-bounds.ts）
 // - 导航/标题/加载态事件回灌注册表（经 onNavState → registry.update → 推送）
 // - 打开新窗口/新标签一律走 safe-open 白名单
 
@@ -10,11 +11,14 @@ import { isDevtoolsUndocked } from '../devtools.ts';
 import { logWarn } from '../logging.ts';
 import { openExternalSafely } from '../safe-open.ts';
 import type { TabRegistry } from './tab-registry.ts';
+import { computeViewBounds } from './view-bounds.ts';
 
 export interface TabHostDeps {
   window: BrowserWindow;
   /** 固定 chrome 总高度（标题栏 + 标签栏 + 地址栏） */
   chromeHeight: number;
+  /** 左侧竖栏宽度（渲染端 Rail 同源常量 RAIL_WIDTH——视图必须让出左侧，否则盖住竖栏） */
+  railWidth: number;
   registry: TabRegistry;
   /** web 视图内按 F12（外部页面没有渲染层代码，由主进程 before-input 拦截）→ 调试状态机 */
   toggleDevtools(): void;
@@ -192,11 +196,8 @@ export class TabHost {
       return;
     }
     const [width, height] = this.deps.window.getContentSize();
-    view.setBounds({
-      x: 0,
-      y: this.deps.chromeHeight,
-      width,
-      height: Math.max(0, height - this.deps.chromeHeight),
-    });
+    view.setBounds(
+      computeViewBounds([width, height], this.deps.chromeHeight, this.deps.railWidth),
+    );
   }
 }

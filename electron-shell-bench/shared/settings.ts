@@ -72,6 +72,10 @@ export const SHELL_SECTIONS: ReadonlyArray<{ id: SettingsSectionId; label: strin
  * 渲染端行高与主进程 WebContentsView 的 y 偏移都以它为准（单位 px）。 */
 export const CHROME_HEIGHT = 108;
 
+/** 左侧竖栏宽度——三处必须同步改：主进程 WebContentsView 的 x 让位
+ * （view-bounds）、渲染端 Rail 组件、标题栏 logo 槽（对齐契约：上下连成一条竖轨）。 */
+export const RAIL_WIDTH = 60;
+
 function asRecord(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
