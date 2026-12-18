@@ -2,6 +2,7 @@
 // update() invoke 后同样以返回载荷/事件为准，本地不猜。
 
 import { create } from 'zustand';
+import { isSettingsPayload } from '../../../shared/events.ts';
 import type { SettingsPatch, AppSettings } from '../../../shared/settings.ts';
 import type { SettingsPayload } from '../../../shared/ipc-map.ts';
 
@@ -17,6 +18,7 @@ export const useSettingsStore = create<SettingsState>(set => ({
   sections: [],
 
   applyPayload(payload) {
+    if (!isSettingsPayload(payload)) return; // 信任边界：坏载荷丢弃，保持上一份权威状态
     set({ settings: payload.settings, sections: payload.sections });
   },
   async update(patch) {

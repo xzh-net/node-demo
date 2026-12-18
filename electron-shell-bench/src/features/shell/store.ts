@@ -36,6 +36,7 @@ export const useShellStore = create<ShellState>((set, get) => ({
     set({ tabs: snapshot.tabs, activeId: snapshot.activeId, revision: snapshot.revision });
   },
   setMaximized(maximized) {
+    if (typeof maximized !== 'boolean') return; // 信任边界：坏载荷丢弃（guard 约定）
     set({ maximized });
   },
 
