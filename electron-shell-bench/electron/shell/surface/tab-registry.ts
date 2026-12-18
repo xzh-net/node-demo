@@ -18,6 +18,15 @@ export interface TabRegistryDeps {
   maxTabs(): number;
 }
 
+/** 壳自带的设置页种子（设置页是壳能力，恒在播种序列最后）。 */
+export const SETTINGS_SEED: FeatureSeed = { id: 'settings', route: '#/settings', title: '设置' };
+
+/** createShell 的播种序列（纯函数）：业务 featureTabs 在前，壳设置页恒在最后。
+ *  业务页在 ShellConfig.featureTabs 登记；对应组件在渲染端 src/pages/index.ts 注册。 */
+export function resolveSeedTabs(featureTabs?: readonly FeatureSeed[]): FeatureSeed[] {
+  return [...(featureTabs ?? []), SETTINGS_SEED];
+}
+
 export class TabRegistry {
   private tabs: TabRecord[] = [];
   private activeId: string | null = null;

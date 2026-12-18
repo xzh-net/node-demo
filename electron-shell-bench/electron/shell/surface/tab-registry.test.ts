@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TabRegistry } from './tab-registry.ts';
+import { TabRegistry, resolveSeedTabs } from './tab-registry.ts';
 import type { TabsSnapshot } from '../../../shared/tab.ts';
 
 function makeRegistry(maxTabs = 3): { registry: TabRegistry; published: TabsSnapshot[] } {
@@ -92,5 +92,29 @@ describe('TabRegistry（主进程权威状态）', () => {
     const snapshot = registry.snapshot();
     snapshot.tabs[0].title = '篡改';
     expect(registry.get('home')?.title).toBe('欢迎');
+  });
+});
+
+describe('resolveSeedTabs（createShell 播种序列）', () => {
+  it('业务 featureTabs 在前，壳自带的设置页恒在最后', () => {
+    expect(
+      resolveSeedTabs([{ id: 'home', route: '#/', title: '欢迎' }]),
+    ).toEqual([
+      { id: 'home', route: '#/', title: '欢迎' },
+      { id: 'settings', route: '#/settings', title: '设置' },
+    ]);
+  });
+
+  it('未配置业务页时至少播种设置页', () => {
+    expect(resolveSeedTabs()).toEqual([
+      { id: 'settings', route: '#/settings', title: '设置' },
+    ]);
+    expect(resolveSeedTabs(undefined)).toEqual(resolveSeedTabs());
+  });
+
+  it('不修改入参数组（纯函数）', () => {
+    const input = [{ id: 'home', route: '#/', title: '欢迎' }];
+    resolveSeedTabs(input);
+    expect(input).toHaveLength(1);
   });
 });

@@ -26,7 +26,9 @@ function editTemplate(): Array<import('electron').MenuItemConstructorOptions> {
 }
 
 export interface AppMenuOptions {
-  /** 帮助→欢迎：请求渲染端跳转到指定 hash 路由（经 app:navigate 事件） */
+  /** 帮助菜单导航项（业务配置驱动，壳不写死业务路由；点击经 navigate 发 app:navigate） */
+  helpNavigation?: ReadonlyArray<{ label: string; route: string }>;
+  /** 帮助菜单导航项的跳转执行：请求渲染端跳到指定 hash 路由（经 app:navigate 事件） */
   navigate?(route: string): void;
   /** 帮助→检查更新：返回更新状态（无 feed 时壳恒返回 disabled） */
   checkUpdate?(): Promise<UpdateStatus>;
@@ -143,10 +145,11 @@ export function installAppMenu(options: AppMenuOptions = {}): void {
     {
       label: '帮助',
       submenu: [
-        {
-          label: '欢迎',
-          click: () => options.navigate?.('#/'),
-        },
+        // 业务导航项（如"欢迎"）来自 ShellConfig.helpNavigation——壳不写死业务路由
+        ...(options.helpNavigation ?? []).map(item => ({
+          label: item.label,
+          click: () => options.navigate?.(item.route),
+        })),
         // 开发者工具仅 dev 构建存在（生产不占 Ctrl+Shift+I 加速器，方案甲"生产零占用"）。
         // 不用 role：role 只作用于宿主/焦点 wc，与动态绑定状态机不一致——
         // 自定义项 + 默认加速器 CmdOrCtrl+Shift+I，点击汇入同一 toggle（目标=当前激活页）。

@@ -19,6 +19,7 @@ import { activateCapabilities, registerCapability } from './capability.ts';
 import { coalesce } from './coalesce.ts';
 import { DevtoolsController } from './devtools.ts';
 import { defineHandler, type IpcHandler } from './ipc/define-handler.ts';
+import { createSender } from './ipc/send-event.ts';
 import { initLogging, logError, logInfo } from './logging.ts';
 import { installAppMenu, installContextMenu, registerMenuHandlers } from './menu.ts';
 import { attachBundleProtocol, bundleEntryUrl, registerBundleScheme } from './protocol.ts';
@@ -26,11 +27,13 @@ import { registerSettingsHandlers, SettingsStore } from './settings.ts';
 import { closeSplash, showSplash } from './splash.ts';
 import { registerSurfaceHandlers } from './surface/handlers.ts';
 import { TabHost } from './surface/tab-host.ts';
-import { TabRegistry } from './surface/tab-registry.ts';
+import { resolveSeedTabs, TabRegistry, type FeatureSeed } from './surface/tab-registry.ts';
 import { isTrayActive, syncTrayToSettings, type TrayHost } from './tray.ts';
 import { Updater, registerUpdateHandlers } from './updater.ts';
 import { applyContentSecurityPolicy, createMainWindow, registerWindowHandlers } from './window.ts';
 import { loadWindowState } from './window-state.ts';
+
+export type { FeatureSeed } from './surface/tab-registry.ts';
 
 export interface ShellConfig {
   /** 渲染端源入口（相对项目根，如 src/index.html）。dev 用 vite 服务地址；
@@ -38,6 +41,11 @@ export interface ShellConfig {
   entry: string;
   /** 业务 IPC handler（通道必须先在 shared/ipc-channels.ts + ipc-map.ts 登记）。 */
   handlers?: { [C in InvokeChannel]?: ChannelHandler<C> };
+  /** 业务 feature 页面标签（渲染端组件须在 src/pages/index.ts 的注册表配对注册；
+   *  壳自带的设置页恒在最后，无需登记）。 */
+  featureTabs?: readonly FeatureSeed[];
+  /** 帮助菜单导航项（如 { label: '欢迎', route: '#/' }）；不配置则帮助菜单无导航项。 */
+  helpNavigation?: ReadonlyArray<{ label: string; route: string }>;
   /** 业务设置分区（设置页导航会追加这些分区；控件由业务在渲染端实现）。 */
   settingsSections?: Array<{ id: string; label: string }>;
   /** 能力接缝登记（设计 §4.6，本期恒空数组）。 */
@@ -85,11 +93,7 @@ export function createShell(config: ShellConfig): ShellHandle {
     }
   };
 
-  const sendEvent = (channel: string, payload: unknown): void => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send(channel, payload);
-    }
-  };
+  const sendEvent = createSender(() => mainWindow);
 
   const trayHost: TrayHost = {
     showMainWindow,
@@ -114,10 +118,7 @@ export function createShell(config: ShellConfig): ShellHandle {
     publish: coalesce((snapshot: TabsSnapshot) => sendEvent('tabs:state', snapshot)),
     maxTabs: () => store.get().browser.maxTabs,
   });
-  tabRegistry.seedFeatures([
-    { id: 'home', route: '#/', title: '欢迎' },
-    { id: 'settings', route: '#/settings', title: '设置' },
-  ]);
+  tabRegistry.seedFeatures(resolveSeedTabs(config.featureTabs));
 
   // ── 调试工具动态绑定（两通道 · 层1）：目标=当前激活页，随标签切换接力 ──
   // 布局记忆交 Electron last-used（打开不传 mode，见 devtools.ts 头注释）
@@ -210,8 +211,10 @@ export function createShell(config: ShellConfig): ShellHandle {
     const bounds = await loadWindowState();
 
     installAppMenu({
-      // 帮助→欢迎：经 app:navigate 事件让渲染端跳转（置 hash + 激活 feature 标签）
+      // 帮助菜单导航项由业务配置（ShellConfig.helpNavigation），壳不写死业务路由；
+      // 点击经 app:navigate 事件让渲染端跳转（置 hash + 激活 feature 标签）
       navigate: route => sendEvent('app:navigate', { route }),
+      helpNavigation: config.helpNavigation,
       // 帮助→检查更新：壳内更新器状态机（无 feed 恒 disabled → 对话框显示"暂无"）
       checkUpdate: () => updater.check(),
       // 帮助/视图→切换开发人员工具：与 F12 同一状态机（Ctrl+Shift+I 加速器在此项上）

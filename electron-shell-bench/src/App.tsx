@@ -7,6 +7,7 @@ import { Component, useEffect, useState } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 import { CHROME_HEIGHT } from '../shared/settings.ts';
 import { matchesShortcut } from '../shared/shortcuts.ts';
+import { isNavigateRequest } from '../shared/events.ts';
 import type { AppInfo } from '../shared/ipc-map.ts';
 import { useSettingsStore } from './features/settings/store.ts';
 import { SettingsView } from './features/settings/SettingsView.tsx';
@@ -16,7 +17,10 @@ import { WindowControls } from './features/shell/WindowControls.tsx';
 import { useShellStore } from './features/shell/store.ts';
 import { TitlebarMenus } from './features/shell/TitlebarMenus.tsx';
 import { Logo } from './components/Logo.tsx';
-import HomePage from './pages/Home.tsx';
+import { getPages, registerPage } from './page-registry.ts';
+
+// 壳自带的设置页在框架侧注册；业务页面在 src/pages/index.ts 注册（成对约定见 page-registry.ts）
+registerPage('#/settings', SettingsView);
 
 const ROW_HEIGHT = CHROME_HEIGHT / 3; // 三行等高，必须与主进程 tab-host 的 chromeHeight 一致
 
@@ -64,16 +68,20 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 }
 
 function renderPage(route: string): ReactNode {
-  // keep-alive：feature 页常驻挂载、只切显示（display:none）——
-  // 切换不再卸载重挂 → 无重新 fetch、无"读取中"闪现（缺陷2b，VS Code 式顺滑）
+  // keep-alive：所有已注册 feature 页常驻挂载、只切显示（display:none）——
+  // 切换不再卸载重挂 → 无重新 fetch、无"读取中"闪现（缺陷2b，VS Code 式顺滑）。
+  // 页面清单来自注册表（page-registry.ts），壳框架不写死任何页面分支。
   return (
     <>
-      <div className="h-full" style={{ display: route === '#/' ? 'block' : 'none' }}>
-        <HomePage />
-      </div>
-      <div style={{ display: route === '#/settings' ? 'block' : 'none' }}>
-        <SettingsView />
-      </div>
+      {getPages().map(({ route: pageRoute, component: Page }) => (
+        <div
+          key={pageRoute}
+          className="h-full"
+          style={{ display: route === pageRoute ? 'block' : 'none' }}
+        >
+          <Page />
+        </div>
+      ))}
     </>
   );
 }
@@ -152,6 +160,7 @@ export default function App() {
   // 触发同步 B，web 视图将无法被隐藏。 ──
   useEffect(() => {
     return window.shellbench.on('app:navigate', payload => {
+      if (!isNavigateRequest(payload)) return; // 信任边界：坏载荷丢弃
       if (window.location.hash !== payload.route) window.location.hash = payload.route;
       const { tabs: allTabs, activateTab: activate } = useShellStore.getState();
       const target = allTabs.find(tab => tab.kind === 'feature' && tab.route === payload.route);
