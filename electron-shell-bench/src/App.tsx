@@ -1,17 +1,18 @@
-// 壳框架：三行固定 chrome（标题栏 / 标签栏 / 地址栏，总高 CHROME_HEIGHT）
+// 壳框架：固定 chrome = 标题栏 / 标签栏 / 地址栏（总高 CHROME_HEIGHT）+ 左侧竖栏（RAIL_WIDTH）
 // + hash 路由 + 错误边界 + 主进程状态订阅。
 // 视觉系统（方案 A）：仪表台调性——石墨蓝机身、信号青主色、琥珀读数；
 // 颜色/阴影一律取自 tailwind.config.ts 的 token，组件内不散落硬编码色值。
 
 import { Component, useEffect, useState } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
-import { CHROME_HEIGHT } from '../shared/settings.ts';
+import { CHROME_HEIGHT, RAIL_WIDTH } from '../shared/settings.ts';
 import { matchesShortcut } from '../shared/shortcuts.ts';
 import { isNavigateRequest } from '../shared/events.ts';
 import type { AppInfo } from '../shared/ipc-map.ts';
 import { useSettingsStore } from './features/settings/store.ts';
 import { SettingsView } from './features/settings/SettingsView.tsx';
 import { Navbar } from './features/shell/Navbar.tsx';
+import { Rail } from './features/shell/Rail.tsx';
 import { TabBar } from './features/shell/TabBar.tsx';
 import { WindowControls } from './features/shell/WindowControls.tsx';
 import { useShellStore } from './features/shell/store.ts';
@@ -200,21 +201,22 @@ export default function App() {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-mist text-graphite dark:bg-graphite-900 dark:text-slate-200">
-      {/* 标题栏（拖拽区） */}
+      {/* 标题栏（拖拽区）：首子元素 = logo 槽，与下方竖栏同宽同右边界——上下连成一条竖轨 */}
       <header
-        className="drag-region flex shrink-0 items-center gap-5 border-b border-slate-200/80 bg-white pl-3 dark:border-white/10 dark:bg-graphite-800"
+        className="drag-region flex shrink-0 items-stretch border-b border-slate-200/80 bg-white dark:border-white/10 dark:bg-graphite-800"
         style={{ height: ROW_HEIGHT }}
       >
-        <div className="flex items-center gap-2.5">
+        <div
+          className="flex shrink-0 items-center justify-center border-r border-slate-200 dark:border-white/10"
+          style={{ width: RAIL_WIDTH }}
+        >
           <Logo size={18} />
-          <span className="text-[13px] font-semibold tracking-tight text-graphite dark:text-white">
-            ShellBench
-          </span>
         </div>
-        <span className="h-4 w-px shrink-0 bg-slate-200 dark:bg-white/10" aria-hidden="true" />
         {/* 自绘菜单栏（方案①）：标签来自主进程 menu:list，点击弹原生子菜单。
             页面导航不再放顶栏——feature 标签常驻标签栏，是页面切换的唯一入口（去重）。 */}
-        <TitlebarMenus />
+        <div className="flex items-center pl-2">
+          <TitlebarMenus />
+        </div>
         {/* 状态区：就绪指示 + 版本（仪表台的常驻读数）；右侧接窗口按钮 */}
         <div className="ml-auto flex shrink-0 items-center gap-3">
           <span className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
@@ -230,18 +232,23 @@ export default function App() {
         </div>
       </header>
 
-      {/* 标签栏 + 地址栏（各 ROW_HEIGHT，与主进程 chrome 对齐） */}
-      <div className="shrink-0" style={{ height: ROW_HEIGHT }}>
-        <TabBar />
+      {/* 主行：左竖栏 + 右列（标签栏/地址栏/内容）——竖栏从标题栏下沿直达窗口底部 */}
+      <div className="flex min-h-0 flex-1">
+        <Rail route={route} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* 标签栏 + 地址栏（各 ROW_HEIGHT，与主进程 chrome 对齐） */}
+          <div className="shrink-0" style={{ height: ROW_HEIGHT }}>
+            <TabBar />
+          </div>
+          <div className="shrink-0" style={{ height: ROW_HEIGHT }}>
+            <Navbar />
+          </div>
+          {/* 内容区：feature 页在此渲染；激活 web 标签时 WebContentsView 覆盖此区域（已让出竖栏宽度） */}
+          <main className="min-h-0 flex-1 overflow-auto bg-mist dark:bg-graphite-900">
+            <ErrorBoundary>{renderPage(route)}</ErrorBoundary>
+          </main>
+        </div>
       </div>
-      <div className="shrink-0" style={{ height: ROW_HEIGHT }}>
-        <Navbar />
-      </div>
-
-      {/* 内容区：feature 页在此渲染；激活 web 标签时 WebContentsView 覆盖此区域 */}
-      <main className="min-h-0 flex-1 overflow-auto bg-mist dark:bg-graphite-900">
-        <ErrorBoundary>{renderPage(route)}</ErrorBoundary>
-      </main>
     </div>
   );
 }
