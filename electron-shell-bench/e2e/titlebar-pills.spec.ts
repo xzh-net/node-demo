@@ -27,8 +27,8 @@ test('顶栏占位条：工作空间菜单结构 + 勾选切换 + Esc 关闭 + �
     await expect(header.getByRole('button', { name: /Default/ })).toHaveCount(0);
     await expect(header.getByRole('button', { name: /选型/ })).toHaveCount(0);
 
-    // ⌘ 按钮（命令面板占位入口）存在
-    await expect(header.getByRole('button', { name: '命令面板（占位）' })).toBeVisible();
+    // ⌘ 按钮（快速访问入口）存在
+    await expect(header.getByRole('button', { name: '快速访问' })).toBeVisible();
 
     // 菜单结构：两个占位工作空间（默认勾选）+ 分隔线 + 新建/重命名/删除
     await pill.click();

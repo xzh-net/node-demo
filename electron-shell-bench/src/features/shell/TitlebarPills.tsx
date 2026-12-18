@@ -1,13 +1,14 @@
-// 顶栏占位条（方案 A 顶栏左区）：单 pill「工作空间」+ 命令面板入口。
+// 顶栏占位条（方案 A 顶栏左区）：单 pill「工作空间」+ 快速访问（⌘ 命令面板式弹框）。
 // 工作空间菜单为纯占位（裁定：只有菜单即可，不接真实功能）：
 //   切换 = 仅移动勾选（纯前端状态、无持久化）；新建/重命名/删除只在菜单出现、点击即收起。
-// ⚠ 高度约束：菜单 6 行展开越过 y=CHROME_HEIGHT(108)——在 web 标签下打开时，
-//   超出部分会被 WebContentsView 遮盖（占位期已知限制）；彻底解决需接
-//   "开菜单时暂时隐藏 web 视图"的接缝（开菜单 → 隐藏视图 → 关菜单 → 恢复）。
+// 下拉/弹框伸进内容区时经 useOccluder 让 web 视图让位（原生视图绘制在渲染层之上，
+// 不让位则下半截被网页盖住），关闭即恢复。
 // 全部 no-drag（位于拖拽区内）；颜色取 token；亮暗双主题。
 
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Command, Layers, Pencil, Plus, Trash2 } from 'lucide-react';
+import { QuickAccess } from './QuickAccess.tsx';
+import { useOccluder } from './useOccluder.ts';
 
 /** 占位工作空间列表（纯前端状态；业务接入时换真实数据源，组件不动） */
 const WORKSPACES = ['默认', '备选'] as const;
@@ -27,6 +28,8 @@ function WorkspacePill() {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0); // 占位切换：只动勾选，无持久化
   const rootRef = useRef<HTMLDivElement>(null);
+
+  useOccluder(open); // 菜单伸进内容区时让 web 视图让位，关闭恢复
 
   // 打开期间：点击外部 / Escape 关闭
   useEffect(() => {
@@ -96,7 +99,13 @@ function WorkspacePill() {
             </span>
             重命名…
           </button>
-          <button type="button" role="menuitem" title="占位，待业务接入" className={`${ACTION_CLASS} text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300`} onClick={close}>
+          <button
+            type="button"
+            role="menuitem"
+            title="占位，待业务接入"
+            className={`${ACTION_CLASS} text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300`}
+            onClick={close}
+          >
             <span className={ICON_SLOT} aria-hidden="true">
               <Trash2 size={14} />
             </span>
@@ -109,22 +118,33 @@ function WorkspacePill() {
 }
 
 export function TitlebarPills() {
-  const [paletteOpen, setPaletteOpen] = useState(false); // 占位态：仅演示可点，待业务接入
+  const [quickOpen, setQuickOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  // 关闭后焦点还给触发钮（弹框 unmount 会丢焦点）
+  const closeQuick = (): void => {
+    setQuickOpen(false);
+    triggerRef.current?.focus();
+  };
+
   return (
     <div className="flex items-center gap-1.5 pl-2">
       <WorkspacePill />
       <button
+        ref={triggerRef}
         type="button"
-        aria-label="命令面板（占位）"
-        aria-pressed={paletteOpen}
-        title="命令面板（占位，待业务接入）"
+        aria-label="快速访问"
+        aria-haspopup="dialog"
+        aria-expanded={quickOpen}
+        title="快速访问（搜索并执行命令）"
         className={`no-drag flex h-6 w-6 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-graphite focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-500/40 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200 ${
-          paletteOpen ? 'bg-slate-100 text-graphite dark:bg-white/10 dark:text-white' : ''
+          quickOpen ? 'bg-slate-100 text-graphite dark:bg-white/10 dark:text-white' : ''
         }`}
-        onClick={() => setPaletteOpen(value => !value)}
+        onClick={() => setQuickOpen(true)}
       >
         <Command size={13} aria-hidden="true" />
       </button>
+      {quickOpen && <QuickAccess onClose={closeQuick} />}
     </div>
   );
 }

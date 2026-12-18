@@ -19,3 +19,10 @@
     -webkit-app-region: no-drag;
   }
 }
+
+/* 覆盖层入场动画尊重系统"减弱动效"设置（0.01ms = 视觉瞬时、状态语义不变） */
+@media (prefers-reduced-motion: reduce) {
+  .animate-scale-in {
+    animation-duration: 0.01ms;
+  }
+}

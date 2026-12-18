@@ -111,4 +111,17 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
     view.webContents.reload();
     return { ok: true } as const;
   });
+
+  // 覆盖层遮罩：WebContentsView 是原生子视图，绘制在渲染层之上（y≥CHROME_HEIGHT
+  // 区域）——快速访问弹框/顶栏下拉伸进内容区时必须让位，否则下半截被网页盖住。
+  // true = 全部隐藏；false = 按当前标签快照恢复（show/hideAll 语义由 sync 统一）。
+  defineHandler('surface:set-occluded', ([occluded]) => {
+    if (typeof occluded !== 'boolean') throw new Error('遮罩参数必须是布尔值');
+    const host = deps.getHost();
+    if (host) {
+      if (occluded) host.hideAll();
+      else host.sync(registry.snapshot());
+    }
+    return { ok: true } as const;
+  });
 }

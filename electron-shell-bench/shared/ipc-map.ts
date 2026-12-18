@@ -52,6 +52,10 @@ export interface IpcMap {
   'tabs:close': { args: [request: { tabId: string }]; result: { ok: true } };
   'tabs:activate': { args: [request: { tabId: string }]; result: { ok: true } };
 
+  // 覆盖层遮罩：true = 隐藏 web 视图（快速访问弹框/顶栏下拉伸进内容区时让位），
+  // false = 按当前标签恢复（sync 语义）
+  'surface:set-occluded': { args: [occluded: boolean]; result: { ok: true } };
+
   'browser:navigate': { args: [request: { url: string }]; result: { ok: true; tabId: string } };
   'browser:back': { args: []; result: { ok: boolean } };
   'browser:forward': { args: []; result: { ok: boolean } };

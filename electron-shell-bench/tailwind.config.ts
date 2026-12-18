@@ -47,6 +47,17 @@ const config: Config = {
         card: '0 1px 2px rgba(30, 42, 56, 0.06), 0 6px 16px rgba(30, 42, 56, 0.05)',
         'card-dark': '0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 16px rgba(0, 0, 0, 0.25)',
         pop: '0 4px 12px rgba(30, 42, 56, 0.12), 0 12px 32px rgba(30, 42, 56, 0.10)',
+        // 弹框级抬升（快速访问卡片）：1px 描边环 + 大范围投影，亮暗两季通用
+        lifted: '0 0 0 1px rgba(30, 42, 56, 0.10), 0 24px 56px rgba(20, 29, 39, 0.45)',
+      },
+      keyframes: {
+        'scale-in': {
+          '0%': { opacity: '0', transform: 'translateY(4px) scale(0.98)' },
+          '100%': { opacity: '1', transform: 'translateY(0) scale(1)' },
+        },
+      },
+      animation: {
+        'scale-in': 'scale-in 200ms cubic-bezier(0.2, 0, 0, 1)',
       },
       letterSpacing: {
         eyebrow: '0.14em',
