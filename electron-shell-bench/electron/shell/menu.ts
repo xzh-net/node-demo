@@ -124,7 +124,14 @@ export function installAppMenu(options: AppMenuOptions = {}): void {
         { role: 'forceReload', label: '强制重新加载' },
         { type: 'separator' },
         { role: 'zoomIn', label: '放大' },
+        // 放大快捷键根因（开发规范 §9）：zoomIn 默认 CommandOrControl+Plus（VKEY_OEM_PLUS）
+        // 在 Windows 匹配不上用户实际按下的主键盘 Ctrl+=（+ 需 Shift）；小键盘 +/- 是
+        // 独立虚拟键（VKEY_ADD/SUBTRACT）默认未挂。补隐藏重复项（visible:false，
+        // 不进 menu:popup 与菜单显示），配置存在性由 e2e smoke 断言。
+        { role: 'zoomIn', accelerator: 'CommandOrControl+=', visible: false },
+        { role: 'zoomIn', accelerator: 'CommandOrControl+numadd', visible: false },
         { role: 'zoomOut', label: '缩小' },
+        { role: 'zoomOut', accelerator: 'CommandOrControl+numsub', visible: false },
         { role: 'resetZoom', label: '恢复默认缩放' },
         { type: 'separator' },
         { role: 'togglefullscreen', label: '全屏切换' },

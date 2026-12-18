@@ -274,6 +274,18 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
       items: Array<{ label: string }>;
     };
     expect(menus.items.map(item => item.label)).toEqual(['视图', '帮助']);
+
+    // 放大快捷键回归（根因与实测见 开发规范 §9）：zoomIn 默认 CommandOrControl+Plus
+    // 在 Windows 不匹配主键盘 Ctrl+=、小键盘 +/- 是独立虚拟键未挂——必须显式补挂。
+    // 合成键盘事件到不了菜单加速器管线（e2e 实测），只能断言配置存在性。
+    const viewAccels = await app.evaluate(({ Menu }) => {
+      const view = Menu.getApplicationMenu()?.items.find(item => item.label === '视图');
+      return (view?.submenu?.items ?? []).map(item => `${item.role ?? '-'}=${item.accelerator ?? '-'}`);
+    });
+    expect(viewAccels).toContain('zoomin=CommandOrControl+Plus'); // 默认保留
+    expect(viewAccels).toContain('zoomin=CommandOrControl+='); // 主键盘 = 键
+    expect(viewAccels).toContain('zoomin=CommandOrControl+numadd'); // 小键盘 +
+    expect(viewAccels).toContain('zoomout=CommandOrControl+numsub'); // 小键盘 -
     // 末步点击：帮助 → 直弹二级子菜单（欢迎/切换开发人员工具/检查更新/关于，无三级；其后清理只有 app.close）
     await window.getByText('帮助', { exact: true }).click();
   } finally {
