@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { DevtoolsController, type DevtoolsTarget } from './devtools.ts';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  DevtoolsController,
+  isDevtoolsUndocked,
+  type ActiveTarget,
+  type DevtoolsTarget,
+} from './devtools.ts';
 
 /** 假目标：记录开闭调用；openDevTools 不收 mode（last-used 语义由 Electron 负责）。 */
 function fakeTarget(): DevtoolsTarget & { opened: boolean; openCalls: number; closeCalls: number } {
@@ -128,3 +133,73 @@ describe('DevtoolsController（动态绑定 · 层1）', () => {
     expect(controller.toggle()).toEqual({ open: false, target: null });
   });
 });
+
+describe('isDevtoolsUndocked（停靠/分离判定 · layoutView 让位用）', () => {
+  const contents = (destroyed: boolean) => ({ isDestroyed: () => destroyed });
+
+  it('面板未开（无 devtools webContents）→ 非分离', () => {
+    expect(isDevtoolsUndocked(null, [])).toBe(false);
+  });
+
+  it('devtools webContents 已销毁 → 非分离', () => {
+    const dt = contents(true);
+    expect(isDevtoolsUndocked(dt, [{ webContents: dt }])).toBe(false);
+  });
+
+  it('托管在任一存活窗口 → 分离（独立窗口，不占内容区）', () => {
+    const dt = contents(false);
+    expect(isDevtoolsUndocked(dt, [{ webContents: dt }])).toBe(true);
+  });
+
+  it('开着但无窗口托管（停靠，Electron 接管分栏）→ 非分离', () => {
+    const dt = contents(false);
+    expect(isDevtoolsUndocked(dt, [{ webContents: {} }])).toBe(false);
+    expect(isDevtoolsUndocked(dt, [])).toBe(false);
+  });
+
+  it('托管窗口已销毁 → 视为非分离（安全方向：该让位就让位）', () => {
+    const dt = contents(false);
+    const windows = [{ webContents: dt, isDestroyed: () => true }];
+    expect(isDevtoolsUndocked(dt, windows)).toBe(false);
+  });
+});
+
+
+describe('relayTo 关闭时序（同 tick close→open 被吞的防护）', () => {
+  it('旧面板异步关闭 → 等真正关闭后才开新（现实现会立刻开 = RED）', () => {
+    vi.useFakeTimers();
+    try {
+      let hostOpen = false;
+      let webOpen = true; // 起始：web 面板开着
+      const host: DevtoolsTarget = {
+        isDestroyed: () => false,
+        isDevToolsOpened: () => hostOpen,
+        openDevTools: () => { hostOpen = true; },
+        closeDevTools: () => { hostOpen = false; },
+      };
+      const web: DevtoolsTarget = {
+        isDestroyed: () => false,
+        isDevToolsOpened: () => webOpen,
+        openDevTools: () => { webOpen = true; },
+        // 模拟 Electron：关闭是异步落定的
+        closeDevTools: () => { setTimeout(() => { webOpen = false; }, 100); },
+      };
+      let active: ActiveTarget = { target: web, kind: 'web' };
+      const c = new DevtoolsController({ getActive: () => active });
+      // 让控制器绑定到 web（以 web 激活时打开）
+      webOpen = false;
+      c.toggle();
+      expect(webOpen).toBe(true);
+
+      active = { target: host, kind: 'host' };
+      c.follow();
+      // 关键断言：旧面板还没关完，不能开新（否则被吞）
+      expect(hostOpen).toBe(false);
+      vi.advanceTimersByTime(300); // web 关闭落定 + 轮询命中
+      expect(hostOpen).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+

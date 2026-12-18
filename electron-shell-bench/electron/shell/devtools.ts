@@ -29,6 +29,20 @@ export interface ActiveTarget {
   kind: 'host' | 'web';
 }
 
+/**
+ * 调试面板是否处于"分离"（undocked/detached：独立窗口托管 devtools webContents）。
+ * 用于 TabHost 的让位判定：停靠（docked，无窗口托管）→ Electron 接管分栏 bounds，
+ * 我们让位；分离 → 不占内容区，照常铺排（否则 resize 后 bounds 过时）。
+ * 结构化入参（无 electron 运行时依赖）→ 纯逻辑可单测。
+ */
+export function isDevtoolsUndocked(
+  devtoolsWc: { isDestroyed(): boolean } | null | undefined,
+  windows: readonly { readonly webContents: unknown; isDestroyed?(): boolean }[],
+): boolean {
+  if (!devtoolsWc || devtoolsWc.isDestroyed()) return false;
+  return windows.some(window => window.webContents === devtoolsWc && !window.isDestroyed?.());
+}
+
 export class DevtoolsController {
   /** 当前绑定目标（null=无人持有；真实开闭状态以 isDevToolsOpened 为准，防手动关闭失真） */
   private bound: DevtoolsTarget | null = null;
@@ -68,6 +82,9 @@ export class DevtoolsController {
   /** 激活页变化后的跟随（仅在开启中转移；这就是"切换窗体、调试页跟着走"）。 */
   follow(): DevtoolsState {
     const state = this.getState();
+    this.deps.debug?.(
+      `follow: state=${JSON.stringify(state)} bound=${this.bound ? (this.bound.isDestroyed() ? 'destroyed' : this.bound.isDevToolsOpened() ? 'open' : 'closed') : 'null'} active=${this.deps.getActive() ? 'yes' : 'no'}`,
+    );
     if (!state.open) return state;
     const active = this.deps.getActive();
     if (!active || active.target === this.bound) return state;
@@ -79,6 +96,13 @@ export class DevtoolsController {
     const previous = this.bound;
     this.bound = active.target;
     this.boundKind = active.kind;
+    this.deps.debug?.(`relay: → ${active.kind}`);
+
+    const openNew = (): void => {
+      if (!active.target.isDestroyed() && !active.target.isDevToolsOpened()) {
+        active.target.openDevTools(); // 不传 mode → Electron last-used 记忆用户布局选择
+      }
+    };
 
     if (
       previous &&
@@ -87,9 +111,23 @@ export class DevtoolsController {
       previous.isDevToolsOpened()
     ) {
       previous.closeDevTools();
-    }
-    if (!active.target.isDestroyed() && !active.target.isDevToolsOpened()) {
-      active.target.openDevTools(); // 不传 mode → Electron last-used 记忆用户布局选择
+      if (previous.isDestroyed() || !previous.isDevToolsOpened()) {
+        openNew(); // 同步关闭语义（测试假对象）→ 立即开
+      } else {
+        // Electron 的关闭是异步落定的：同 tick close→open 会被吞（实测竞态，
+        // e2e 曾复现"接力后面板丢失"）→ 等旧面板真正关闭/销毁后再开新；
+        // 50ms 轮询、2s 上限兜底（宁可开也不丢面板）。
+        const waitClosed = (attempts: number): void => {
+          if (previous.isDestroyed() || !previous.isDevToolsOpened() || attempts <= 0) {
+            openNew();
+            return;
+          }
+          setTimeout(() => waitClosed(attempts - 1), 50);
+        };
+        waitClosed(40);
+      }
+    } else {
+      openNew();
     }
     return { open: true, target: active.kind };
   }

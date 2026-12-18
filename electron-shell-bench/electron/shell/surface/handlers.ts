@@ -49,9 +49,12 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
       if (!registry.get(tabId)) throw new Error('标签不存在');
       return { ok: true } as const; // feature 标签：忽略而非报错
     }
+    // 先接力、后销毁：follow 必须在旧目标仍可询时采样意图（销毁后 getState
+    // 返回 open:false 会早退丢接力——评审发现的顺序缺陷）；relay 内部会等
+    // 旧面板异步关闭落定，与随后的 destroy 无竞态（isDestroyed 分支兜底）。
+    deps.onActivated?.();
     deps.getHost()?.destroy(tabId);
     syncHost();
-    deps.onActivated?.(); // 关闭可能触发回落切换（active 变化）
     return { ok: true } as const;
   });
 

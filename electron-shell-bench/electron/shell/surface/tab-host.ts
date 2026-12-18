@@ -4,8 +4,9 @@
 // - 导航/标题/加载态事件回灌注册表（经 onNavState → registry.update → 推送）
 // - 打开新窗口/新标签一律走 safe-open 白名单
 
-import { app, WebContentsView, type BrowserWindow, type WebContents } from 'electron';
+import { app, BrowserWindow, WebContentsView, type WebContents } from 'electron';
 import type { TabRecord, TabsSnapshot } from '../../../shared/tab.ts';
+import { isDevtoolsUndocked } from '../devtools.ts';
 import { logWarn } from '../logging.ts';
 import { openExternalSafely } from '../safe-open.ts';
 import type { TabRegistry } from './tab-registry.ts';
@@ -177,10 +178,19 @@ export class TabHost {
   }
 
   private layoutView(view: WebContentsView): void {
-    // 停靠让位：调试面板以 mode:'bottom' 停靠时，Electron 接管该视图与面板的
-    // 分栏 bounds——我们再写全屏 bounds 会把面板盖住（实测策略）。面板关闭后
+    const contents = view.webContents;
+    // 停靠让位：面板**停靠**（docked）时 Electron 接管该视图与面板的分栏 bounds——
+    // 我们再写全屏 bounds 会把面板盖住（实测策略）。**分离**（undocked/detached，
+    // 独立窗口）不占内容区 → 照常铺排，否则主窗口 resize 后视图 bounds 过时
+    // （评审发现：原实现"面板开着就让位"不分停靠/分离）。面板关闭后
     // 经 devtools-closed → relayout 恢复正常铺排。
-    if (!view.webContents.isDestroyed() && view.webContents.isDevToolsOpened()) return;
+    if (
+      !contents.isDestroyed() &&
+      contents.isDevToolsOpened() &&
+      !isDevtoolsUndocked(contents.devToolsWebContents, BrowserWindow.getAllWindows())
+    ) {
+      return;
+    }
     const [width, height] = this.deps.window.getContentSize();
     view.setBounds({
       x: 0,

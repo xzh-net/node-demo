@@ -240,8 +240,9 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     await window.getByLabel('新建标签页').click();
     await stateIs({ open: true, target: 'web' });
 
-    // 接力切回欢迎 → 目标转移回宿主
-    await window.getByTestId('tab-bar').getByText('欢迎', { exact: true }).click();
+    // ★ 关闭"正被绑定"的 web 标签 → 接力必须回落宿主（评审缺陷：
+    // 先销毁目标后 follow 会让 getState 返回 open:false 而早退丢接力）
+    await window.getByRole('tab').last().getByRole('button').click();
     await stateIs({ open: true, target: 'host' });
 
     // 收尾关闭（焦点已随切标签回到宿主）
