@@ -46,8 +46,26 @@ test('终端：竖栏开新标签、xterm 收到 shell 输出、可多开可关�
     // xterm 呈现 + pty 输出两段验证（见上：失败值即分层诊断）
     await expect(window.locator('[data-testid^="terminal-"]')).toBeVisible();
     await expect(window.locator('.xterm')).toBeVisible();
+
+    // 自动聚焦（修复"打开终端不好用"）：打开即聚焦 xterm，无需先点击即可打字
+    const autoFocused = await window.evaluate(() => {
+      const el = document.activeElement;
+      return !!el && typeof el.closest === 'function' && !!el.closest('.xterm');
+    });
+    expect(autoFocused).toBe(true);
+
+    // 首屏渲染不等交互：数据到达后 rows 应在短时间内填充（帧握手 + 自愈修复的回归锁）
     await expect.poll(async () => (await probe()).buf, { timeout: 30_000 }).toBeGreaterThan(0);
-    await expect.poll(async () => (await probe()).rows, { timeout: 15_000 }).toBeGreaterThan(0);
+    await expect.poll(async () => (await probe()).rows, { timeout: 8_000 }).toBeGreaterThan(0);
+
+    // 输入回环（剪贴板断言，不依赖 rows 渲染时机）：echo | clip → 主进程读剪贴板
+    await window.keyboard.type('echo shellbench-ok | clip\r');
+    let clip = '';
+    for (let i = 0; i < 20 && !clip.includes('shellbench-ok'); i++) {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      clip = await app.evaluate(({ clipboard }) => clipboard.readText());
+    }
+    expect(clip).toContain('shellbench-ok');
 
     // 再点 → 第二个终端（term-N 独立 pty）
     await rail.getByRole('button', { name: '终端' }).click();
