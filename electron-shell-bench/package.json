@@ -52,6 +52,10 @@
     "appId": "com.shellbench.app",
     "productName": "ShellBench",
     "asar": true,
+    "npmRebuild": false,
+    "asarUnpack": [
+      "**/node_modules/@homebridge/node-pty-prebuilt-multiarch/**"
+    ],
     "directories": {
       "output": "release"
     },
