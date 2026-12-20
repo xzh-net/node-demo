@@ -57,15 +57,23 @@ export const DEFAULT_SETTINGS: AppSettings = {
   shortcuts: { newTab: 'Ctrl+T' },
 };
 
-/** 设置页分类标识（壳标准件；业务经 createShell 的 settingsSections 追加）。 */
-export type SettingsSectionId = 'appearance' | 'window' | 'update' | 'browser' | 'shortcuts';
+/** 设置页分类标识（壳标准件，D9 maru 式六分类；业务经 createShell 的 settingsSections 追加）。
+ *  注意：这是**导航分类**，与设置数据分区（appearance/window/update/browser/shortcuts）解耦。 */
+export type SettingsSectionId =
+  | 'appearance'
+  | 'editor'
+  | 'terminal'
+  | 'application'
+  | 'data'
+  | 'about';
 
 export const SHELL_SECTIONS: ReadonlyArray<{ id: SettingsSectionId; label: string }> = [
   { id: 'appearance', label: '外观' },
-  { id: 'window', label: '窗口' },
-  { id: 'update', label: '更新' },
-  { id: 'browser', label: '浏览器' },
-  { id: 'shortcuts', label: '快捷键' },
+  { id: 'editor', label: '编辑器' },
+  { id: 'terminal', label: '终端' },
+  { id: 'application', label: '应用' },
+  { id: 'data', label: '数据与存储' },
+  { id: 'about', label: '关于' },
 ];
 
 /** 固定 chrome 三行（标题栏/标签栏/地址栏）的总高度——

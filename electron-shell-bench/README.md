@@ -75,7 +75,7 @@ electron-shell-bench/
 │   ├── App.tsx              #   壳框架：固定 chrome（三行 + 左竖栏）+ hash 路由 + 错误边界 + 事件订阅
 │   ├── page-registry.ts     #   ★ feature 页注册表（壳框架机制，业务配对登记）
 │   ├── features/shell/      #   TabBar、Navbar、Rail、TitlebarPills、WindowControls、状态镜像 store
-│   ├── features/settings/   #   设置页（分类导航 + 五种手写控件 + 搜索 catalog）
+│   ├── features/settings/   #   设置页（六分类导航 + 控件 + 搜索 catalog，内容在 categories.tsx）
 │   └── pages/               #   业务页面 + index.ts 注册入口（渲染端业务接入点）
 ├── preload.ts               # 极简泛型桥（invoke / on，零通道镜像）
 ├── e2e/                     # Playwright 冒烟

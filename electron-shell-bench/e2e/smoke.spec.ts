@@ -64,7 +64,7 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     );
     const sections = (fetched as { sections: Array<{ id: string }> }).sections;
     expect(sections.map(section => section.id)).toContain('appearance');
-    expect(sections.map(section => section.id)).toContain('browser');
+    expect(sections.map(section => section.id)).toContain('application');
 
     // hash 路由（顶栏导航已移除——页面切换唯一入口是标签栏的 feature 标签）
     await window.getByTestId('tab-bar').getByText('设置', { exact: true }).click();
@@ -127,17 +127,28 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     expect(afterClose.tabs).toHaveLength(2); // 只剩 home/settings 两个 feature
     expect(afterClose.activeId).toBe('home');
 
-    // ── P1：设置页（分类导航 + 控件）──
+    // ── P1：设置页（maru 式六分类导航 + 控件，D9）──
     await window.getByTestId('tab-bar').getByText('设置', { exact: true }).click();
     await expect(window.getByText('主题', { exact: true })).toBeVisible();
     await expect(window.getByRole('searchbox', { name: '搜索设置' })).toBeVisible();
 
-    // 搜索过滤
+    // 分类导航 = maru 非 AI 六分类（顺序敏感；配置变更同步改断言）
+    const aside = window.locator('aside');
+    await expect(aside.getByRole('button')).toHaveText([
+      '外观',
+      '编辑器',
+      '终端',
+      '应用',
+      '数据与存储',
+      '关于',
+    ]);
+
+    // 搜索过滤（快捷键字段已并入「应用」分类）
     await window.getByRole('searchbox', { name: '搜索设置' }).fill('快捷键');
-    await expect(window.getByRole('button', { name: '快捷键' })).toBeVisible();
-    await expect(window.getByRole('button', { name: '外观' })).toHaveCount(0);
+    await expect(aside.getByRole('button', { name: '应用' })).toBeVisible();
+    await expect(aside.getByRole('button', { name: '外观' })).toHaveCount(0);
     await window.getByRole('searchbox', { name: '搜索设置' }).fill('');
-    await window.getByRole('button', { name: '外观' }).click(); // 选中外观分区
+    await aside.getByRole('button', { name: '外观' }).click(); // 选中外观分类
 
     // 枚举控件：切回浅色（同时验证 settings:changed 回推与主题 class）
     await window.getByRole('button', { name: '浅色', exact: true }).click();
@@ -145,12 +156,22 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
       .poll(() => window.evaluate(() => document.documentElement.classList.contains('dark')))
       .toBe(false);
 
-    // 布尔控件：切到「更新」分区，关闭自动检查更新
-    await window.getByRole('button', { name: '更新' }).click();
+    // 布尔控件：切到「应用」分类，关闭自动检查更新（原「更新」分区已并入）
+    await aside.getByRole('button', { name: '应用' }).click();
     const autoCheck = window.getByRole('switch', { name: '启动时自动检查更新' });
     await expect(autoCheck).toHaveAttribute('aria-checked', 'true');
     await autoCheck.click();
     await expect(autoCheck).toHaveAttribute('aria-checked', 'false');
+
+    // 菜单「关于」的渲染端路径：app:navigate 带 category → 落到设置-关于分类
+    await app.evaluate(({ BrowserWindow }) => {
+      const main = BrowserWindow.getAllWindows().find(candidate =>
+        candidate.webContents.getURL().startsWith('shellbench://'),
+      );
+      main?.webContents.send('app:navigate', { route: '#/settings', category: 'about' });
+    });
+    await expect(aside.getByRole('button', { name: '关于' })).toHaveAttribute('aria-current', 'page');
+    await expect(window.getByText('版本', { exact: true })).toBeVisible();
 
     // ── P1：窗口按钮（自绘 WindowControls，决议 D5）──
     await expect(window.getByTestId('window-controls').getByLabel('最小化')).toBeVisible();

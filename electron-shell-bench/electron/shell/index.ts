@@ -212,11 +212,11 @@ export function createShell(config: ShellConfig): ShellHandle {
 
     installAppMenu({
       // 帮助菜单导航项由业务配置（ShellConfig.helpNavigation），壳不写死业务路由；
-      // 点击经 app:navigate 事件让渲染端跳转（置 hash + 激活 feature 标签）
-      navigate: route => sendEvent('app:navigate', { route }),
+      // 点击经 app:navigate 事件让渲染端跳转（置 hash + 激活 feature 标签）；
+      // 关于项走 category 定位到设置页「关于」分类（D9）
+      navigate: (route, navigateOptions) =>
+        sendEvent('app:navigate', { route, ...navigateOptions }),
       helpNavigation: config.helpNavigation,
-      // 帮助→检查更新：壳内更新器状态机（无 feed 恒 disabled → 对话框显示"暂无"）
-      checkUpdate: () => updater.check(),
       // 帮助/视图→切换开发人员工具：与 F12 同一状态机（Ctrl+Shift+I 加速器在此项上）
       toggleDevtools: () => {
         if (!app.isPackaged) devtools.toggle();

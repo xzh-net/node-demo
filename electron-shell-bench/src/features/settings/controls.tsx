@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { isReservedShortcut } from '../../../shared/shortcuts.ts';
 
-function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+/** 设置行（左 label/hint、右 shrink-0 控件）——分类卡片与控件共用的排版原语。 */
+export function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-4 border-b border-slate-100 py-3 last:border-b-0 dark:border-slate-700/60">
       <div className="min-w-0">
@@ -24,11 +25,13 @@ export function TextControl({
   label,
   hint,
   value,
+  placeholder,
   onCommit,
 }: {
   label: string;
   hint?: string;
   value: string;
+  placeholder?: string;
   onCommit(value: string): void;
 }) {
   const [draft, setDraft] = useState(value);
@@ -43,6 +46,7 @@ export function TextControl({
       <input
         type="text"
         spellCheck={false}
+        placeholder={placeholder}
         className={inputClass}
         value={draft}
         onChange={event => setDraft(event.target.value)}

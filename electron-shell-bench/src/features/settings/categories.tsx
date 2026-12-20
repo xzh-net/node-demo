@@ -1,0 +1,365 @@
+// 设置页六分类内容（D9，maru 式分区卡片）：
+// - 外观 / 应用 = 壳真实设置（原 窗口/更新/浏览器/快捷键 分区的控件全部迁入「应用」）
+// - 编辑器 / 终端 / 数据与存储 / 关于 = 占位样子：本地状态即全部语义，不发 IPC，
+//   按钮类只留 title 提示——业务接入时替换为真实接线，组件骨架与排版不动
+// - 布局：Section 卡片（圆角边框 + 行分隔）内左 label/hint、右 shrink-0 控件
+
+import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+import { Minus, Plus } from 'lucide-react';
+import type { AppSettings, SettingsPatch } from '../../../shared/settings.ts';
+import {
+  BoolControl,
+  EnumControl,
+  NumberControl,
+  Row,
+  ShortcutControl,
+  TextControl,
+} from './controls.tsx';
+
+export interface CategoryProps {
+  settings: AppSettings;
+  update(patch: SettingsPatch): void;
+}
+
+function Section({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <section className="mb-4 max-w-xl overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-card dark:border-white/10 dark:bg-graphite-800 dark:shadow-card-dark">
+      {title && (
+        <header className="border-b border-slate-100 px-4 py-2.5 text-[11px] font-medium uppercase tracking-wider text-slate-400 dark:border-slate-700/60 dark:text-slate-500">
+          {title}
+        </header>
+      )}
+      <div className="px-4">{children}</div>
+    </section>
+  );
+}
+
+/** 占位数值步进器（本地状态，不发 IPC）——编辑器/终端字号、界面缩放等占位字段用 */
+function Stepper({
+  label,
+  hint,
+  value,
+  min,
+  max,
+  step = 1,
+  suffix,
+}: {
+  label: string;
+  hint?: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  suffix?: string;
+}) {
+  const [current, setCurrent] = useState(value);
+  const clamp = (next: number): void => setCurrent(Math.min(max, Math.max(min, next)));
+  const stepBtn =
+    'flex h-7 w-7 items-center justify-center rounded text-slate-500 transition-colors hover:bg-slate-100 hover:text-graphite disabled:opacity-30 dark:text-slate-400 dark:hover:bg-white/10';
+  return (
+    <Row label={label} hint={hint}>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          aria-label={`减少${label}`}
+          className={stepBtn}
+          disabled={current <= min}
+          onClick={() => clamp(current - step)}
+        >
+          <Minus size={13} aria-hidden="true" />
+        </button>
+        <span className="min-w-14 text-center font-mono text-xs tabular-nums text-graphite dark:text-slate-200">
+          {current}
+          {suffix}
+        </span>
+        <button
+          type="button"
+          aria-label={`增加${label}`}
+          className={stepBtn}
+          disabled={current >= max}
+          onClick={() => clamp(current + step)}
+        >
+          <Plus size={13} aria-hidden="true" />
+        </button>
+      </div>
+    </Row>
+  );
+}
+
+/** 占位操作行（按钮不接动作，title 提示占位） */
+function ActionRow({
+  label,
+  hint,
+  actionLabel,
+  danger = false,
+}: {
+  label: string;
+  hint?: string;
+  actionLabel: string;
+  danger?: boolean;
+}) {
+  return (
+    <Row label={label} hint={hint}>
+      <button
+        type="button"
+        title="占位，待业务接入"
+        className={`h-8 rounded-md border px-3 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-500/40 ${
+          danger
+            ? 'border-red-200 bg-white text-red-600 hover:border-red-400 dark:border-red-900 dark:bg-graphite-900 dark:text-red-400'
+            : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400 dark:border-white/10 dark:bg-graphite-900 dark:text-slate-300'
+        }`}
+        onClick={() => undefined}
+      >
+        {actionLabel}
+      </button>
+    </Row>
+  );
+}
+
+// ── 外观（主题真实接线；强调色/缩放占位） ──
+
+const ACCENT_SWATCHES = [
+  { id: 'signal', className: 'bg-signal-500' },
+  { id: 'readout', className: 'bg-readout' },
+  { id: 'blue', className: 'bg-blue-500' },
+  { id: 'rose', className: 'bg-rose-500' },
+] as const;
+
+export function AppearanceCategory({ settings, update }: CategoryProps) {
+  const [accent, setAccent] = useState<string>('signal');
+  return (
+    <>
+      <Section>
+        <EnumControl
+          label="主题"
+          hint="切换界面明暗外观"
+          value={settings.appearance.theme}
+          options={[
+            { value: 'light', label: '浅色' },
+            { value: 'dark', label: '深色' },
+            { value: 'system', label: '跟随系统' },
+          ]}
+          onChange={theme => void update({ appearance: { theme } })}
+        />
+        <Row label="强调色" hint="重绘激活态、按钮与焦点环（占位）">
+          <div className="flex gap-2">
+            {ACCENT_SWATCHES.map(swatch => (
+              <button
+                key={swatch.id}
+                type="button"
+                aria-label={`强调色 ${swatch.id}`}
+                aria-pressed={accent === swatch.id}
+                title="占位，待业务接入"
+                className={`h-6 w-6 rounded-full transition-all ${swatch.className} ${
+                  accent === swatch.id
+                    ? 'ring-2 ring-graphite ring-offset-2 ring-offset-white dark:ring-white dark:ring-offset-graphite-800'
+                    : ''
+                }`}
+                onClick={() => setAccent(swatch.id)}
+              />
+            ))}
+          </div>
+        </Row>
+        <Stepper label="界面缩放" hint="缩放整个界面（占位）" value={100} min={50} max={200} step={10} suffix="%" />
+      </Section>
+    </>
+  );
+}
+
+// ── 编辑器（全部占位） ──
+
+export function EditorCategory() {
+  const [font, setFont] = useState('');
+  const [formatOnSave, setFormatOnSave] = useState('off');
+  const [inlineBlame, setInlineBlame] = useState('on');
+  return (
+    <Section>
+      <TextControl
+        label="字体"
+        hint="编辑器字体族，未设置时回退内置等宽栈（占位）"
+        value={font}
+        placeholder="JetBrains Mono"
+        onCommit={setFont}
+      />
+      <Stepper label="字号" hint="编辑器字号（占位）" value={13} min={8} max={32} suffix="px" />
+      <EnumControl
+        label="保存时格式化"
+        hint="保存前运行格式化器（占位）"
+        value={formatOnSave}
+        options={[
+          { value: 'off', label: '关' },
+          { value: 'on', label: '开' },
+        ]}
+        onChange={setFormatOnSave}
+      />
+      <EnumControl
+        label="行内 blame"
+        hint="显示当前行最近一次提交（占位）"
+        value={inlineBlame}
+        options={[
+          { value: 'off', label: '关' },
+          { value: 'on', label: '开' },
+        ]}
+        onChange={setInlineBlame}
+      />
+    </Section>
+  );
+}
+
+// ── 终端（全部占位） ──
+
+export function TerminalCategory() {
+  const [font, setFont] = useState('');
+  const [shell, setShell] = useState('');
+  return (
+    <Section>
+      <TextControl
+        label="字体"
+        hint="终端字体族（占位）"
+        value={font}
+        placeholder="Cascadia Code"
+        onCommit={setFont}
+      />
+      <Stepper label="字号" hint="终端字号（占位）" value={13} min={8} max={32} suffix="px" />
+      <TextControl
+        label="默认 shell"
+        hint="内置终端的启动命令（占位）"
+        value={shell}
+        placeholder="默认（PowerShell | zsh | bash）"
+        onCommit={setShell}
+      />
+    </Section>
+  );
+}
+
+// ── 应用（原 窗口/更新/浏览器/快捷键 分区控件全部迁入 + 搜索引擎占位） ──
+
+export function ApplicationCategory({ settings, update }: CategoryProps) {
+  const [engine, setEngine] = useState('google');
+  return (
+    <>
+      <Section>
+        <EnumControl
+          label="关闭行为"
+          hint="点关闭按钮时：直接退出，或隐藏到托盘常驻"
+          value={settings.window.closeBehavior}
+          options={[
+            { value: 'exit', label: '退出' },
+            { value: 'tray', label: '隐藏到托盘' },
+          ]}
+          onChange={closeBehavior => void update({ window: { closeBehavior } })}
+        />
+        <EnumControl
+          label="搜索引擎"
+          hint="地址栏非 URL 输入时的搜索来源（占位）"
+          value={engine}
+          options={[
+            { value: 'google', label: 'Google' },
+            { value: 'duckduckgo', label: 'DuckDuckGo' },
+            { value: 'bing', label: 'Bing' },
+          ]}
+          onChange={setEngine}
+        />
+        <BoolControl
+          label="启动时自动检查更新"
+          hint="需配置更新源后生效；未配置时更新器保持禁用"
+          checked={settings.update.autoCheck}
+          onChange={autoCheck => void update({ update: { autoCheck } })}
+        />
+      </Section>
+      <Section title="浏览器">
+        <TextControl
+          label="新标签页地址"
+          hint="点击 + 或在地址栏回车（空输入）时打开的地址，仅支持 http/https"
+          value={settings.browser.homepage}
+          onCommit={homepage => void update({ browser: { homepage } })}
+        />
+        <NumberControl
+          label="标签数量上限"
+          hint="同时可打开的 web 标签数（1–30），超出时新建会被拒绝"
+          value={settings.browser.maxTabs}
+          min={1}
+          max={30}
+          onCommit={maxTabs => void update({ browser: { maxTabs } })}
+        />
+      </Section>
+      <Section title="快捷键">
+        <ShortcutControl
+          label="新建标签页"
+          hint="点击后按下组合键录制；Esc 取消"
+          value={settings.shortcuts.newTab}
+          onCommit={newTab => void update({ shortcuts: { newTab } })}
+        />
+      </Section>
+    </>
+  );
+}
+
+// ── 数据与存储（全部占位） ──
+
+export function DataCategory() {
+  const [restore, setRestore] = useState(true);
+  return (
+    <>
+      <Section>
+        <BoolControl
+          label="启动时恢复上次标签"
+          hint="重新打开上次未关闭的标签（占位）"
+          checked={restore}
+          onChange={setRestore}
+        />
+      </Section>
+      <Section title="数据">
+        <ActionRow
+          label="数据文件夹"
+          hint="打开存放设置与日志的 userData 目录（占位）"
+          actionLabel="打开文件夹"
+        />
+        <ActionRow
+          label="重置设置"
+          hint="恢复所有设置为默认值，不删除数据（占位）"
+          actionLabel="重置为默认"
+          danger
+        />
+      </Section>
+    </>
+  );
+}
+
+// ── 关于（版本真实读 app:info；其余静态/占位） ──
+
+export function AboutCategory() {
+  const [version, setVersion] = useState('—');
+  useEffect(() => {
+    void window.shellbench
+      .invoke('app:info')
+      .then(info => setVersion(info.version))
+      .catch(() => undefined);
+  }, []);
+
+  return (
+    <>
+      <Section>
+        <Row label="版本">
+          <span className="font-mono text-xs text-slate-600 dark:text-slate-300">v{version}</span>
+        </Row>
+        <Row label="运行时">
+          <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+            Electron · React · TypeScript
+          </span>
+        </Row>
+        <Row
+          label="安全"
+          hint="contextIsolation · 沙箱渲染 · safeStorage 密钥"
+        >
+          <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">已加固</span>
+        </Row>
+      </Section>
+      <Section title="更新">
+        <ActionRow label="检查更新" hint="检查是否有新版本可用（占位）" actionLabel="检查" />
+        <ActionRow label="重置设置" hint="恢复所有设置为默认值（占位）" actionLabel="重置为默认" danger />
+      </Section>
+    </>
+  );
+}

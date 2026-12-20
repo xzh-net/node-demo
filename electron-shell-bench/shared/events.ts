@@ -49,7 +49,17 @@ export function isMaximizeState(value: unknown): value is boolean {
   return typeof value === 'boolean';
 }
 
-/** app:navigate 载荷：{ route }，route 必须是以 #/ 开头的 hash 路由。 */
-export function isNavigateRequest(value: unknown): value is { route: string } {
-  return isRecord(value) && typeof value.route === 'string' && value.route.startsWith('#/');
+/** app:navigate 载荷：{ route, category? }——route 必须是以 #/ 开头的 hash 路由；
+ *  category 可选（菜单「关于」→ 设置页指定分类），存在时必须是非空字符串。 */
+export function isNavigateRequest(value: unknown): value is { route: string; category?: string } {
+  if (!isRecord(value) || typeof value.route !== 'string' || !value.route.startsWith('#/')) {
+    return false;
+  }
+  if (
+    value.category !== undefined &&
+    (typeof value.category !== 'string' || value.category.length === 0)
+  ) {
+    return false;
+  }
+  return true;
 }

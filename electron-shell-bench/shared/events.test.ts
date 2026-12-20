@@ -70,4 +70,10 @@ describe('isNavigateRequest', () => {
     expect(isNavigateRequest({ route: '/settings' })).toBe(false);
     expect(isNavigateRequest({ route: '#settings' })).toBe(false);
   });
+
+  it('接受可选 category（菜单「关于」→ 设置指定分类），非字符串/空串拒绝', () => {
+    expect(isNavigateRequest({ route: '#/settings', category: 'about' })).toBe(true);
+    expect(isNavigateRequest({ route: '#/settings', category: 42 })).toBe(false);
+    expect(isNavigateRequest({ route: '#/settings', category: '' })).toBe(false);
+  });
 });

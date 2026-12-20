@@ -12,6 +12,4 @@ export const shellConfig: ShellConfig = {
   handlers: {},
   // 工作台标签（对应组件在 src/pages/index.ts 注册）
   featureTabs: [{ id: 'home', route: '#/', title: '工作台' }],
-  // 帮助菜单的业务导航项
-  helpNavigation: [{ label: '工作台', route: '#/' }],
 };

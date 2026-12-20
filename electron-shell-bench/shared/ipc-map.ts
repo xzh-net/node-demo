@@ -71,6 +71,7 @@ export interface EventPayloadMap {
   'tabs:state': TabsSnapshot;
   'window:maximize-state': boolean;
   'update:status-changed': UpdateStatus;
-  /** 菜单/系统发起的页面跳转（如帮助→工作台），渲染端置 hash 并激活对应 feature 标签 */
-  'app:navigate': { route: string };
+  /** 菜单/系统发起的页面跳转（如帮助→工作台），渲染端置 hash 并激活对应 feature 标签；
+   *  category 可选：打开设置页时指定分类（菜单「关于」→ 设置-关于） */
+  'app:navigate': { route: string; category?: string };
 }
