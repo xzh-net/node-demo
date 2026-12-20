@@ -45,7 +45,7 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
 
     // ── P0 基线 ──
     await expect(window.locator('header.drag-region')).toBeVisible();
-    await expect(window.getByText('通用 Electron 桌面应用壳')).toBeVisible();
+    await expect(window.locator('time')).toBeVisible(); // 首页只有时钟（定位语已移除）
 
     const info = await invokeOn(window, 'app:info');
     expect(info.version).toBe('0.1.0');
@@ -100,9 +100,9 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     // 此前已点过「设置」标签 → activeId 为 settings（同步机制行为正确）
     expect(initialSnapshot.activeId).toBe('settings');
 
-    // 欢迎页「新建标签」按钮 → tabs:open → 默认 homepage（标签栏 + 按钮另由后文覆盖）
+    // 欢迎页无按钮（首页只剩时钟）→ 改走标签栏 + 新建 → tabs:open → 默认 homepage
     await window.getByTestId('tab-bar').getByText('欢迎', { exact: true }).click();
-    await window.getByRole('button', { name: '新建标签', exact: true }).click();
+    await window.getByLabel('新建标签页').click();
     await expect(window.getByLabel('地址栏')).toBeVisible();
     const afterOpen = (await invokeOn(window, 'tabs:get')) as unknown as TabsSnapshot;
     expect(afterOpen.tabs).toHaveLength(3); // 2 feature + 1 web
@@ -266,7 +266,7 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
       main?.webContents.send('app:navigate', { route: '#/' });
     });
     await expect.poll(() => new URL(window.url()).hash).toBe('#/');
-    await expect(window.getByText('通用 Electron 桌面应用壳')).toBeVisible();
+    await expect(window.locator('time')).toBeVisible(); // 回欢迎页 = 时钟可见
 
     // 标题栏自绘菜单（方案①）：顶级菜单五项（用户裁定恢复），
     // menu:list 返回什么，标题栏就渲染什么（渲染端零硬编码）

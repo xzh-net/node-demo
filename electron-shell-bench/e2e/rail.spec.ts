@@ -39,7 +39,12 @@ test('左竖栏：60px 宽、欢迎/设置可点导航、设置钉底', async ()
     // 点「欢迎」→ 回首页
     await rail.getByRole('button', { name: '欢迎' }).click();
     await expect.poll(() => new URL(window.url()).hash).toBe('#/');
-    await expect(window.getByText('通用 Electron 桌面应用壳')).toBeVisible();
+    // 欢迎页 = 只有实时时钟（微调：Logo/定位语/按钮/页脚功能全部移除）
+    const clock = window.locator('time');
+    await expect(clock).toBeVisible();
+    await expect(clock).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+    await expect(window.getByText('通用 Electron 桌面应用壳')).toHaveCount(0);
+    await expect(window.getByRole('button', { name: '新建标签', exact: true })).toHaveCount(0);
     await expect(rail.getByRole('button', { name: '欢迎' })).toHaveAttribute('aria-pressed', 'true');
 
     // 状态镜像（评审修复）：切到 web 标签后 hash 不变，但竖栏不得残留 feature 高亮——
