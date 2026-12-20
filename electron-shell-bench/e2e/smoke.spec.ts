@@ -106,6 +106,17 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
       'background-color',
       'rgb(27, 38, 52)',
     );
+    // 浮 chip 间隔（参照目标 UI）：标签底边与标签栏底边留 ≥3px 空隙，不贴底合并
+    const stripBox = await window.getByTestId('tab-bar').boundingBox();
+    const activeTabBox = await window
+      .getByRole('tab')
+      .filter({ hasText: '设置' })
+      .boundingBox();
+    const bottomGap =
+      stripBox && activeTabBox
+        ? stripBox.y + stripBox.height - (activeTabBox.y + activeTabBox.height)
+        : -1;
+    expect(bottomGap).toBeGreaterThanOrEqual(3);
     await window.getByRole('tab').getByText('工作台', { exact: true }).click();
     await window.getByLabel('新建标签页').click();
     await expect(window.getByLabel('地址栏')).toHaveCount(0); // 地址栏已整条移除（D11）
