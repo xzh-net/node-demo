@@ -197,6 +197,12 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     });
     await expect(aside.getByRole('button', { name: '关于' })).toHaveAttribute('aria-current', 'page');
     await expect(window.getByText('版本', { exact: true })).toBeVisible();
+    // 原生关于对话框（D9 移除）的全部字段归宿在此：Electron/Chromium/Node.js/V8/操作系统
+    await expect(window.getByText('Electron', { exact: true })).toBeVisible();
+    await expect(window.getByText('Chromium', { exact: true })).toBeVisible();
+    await expect(window.getByText('Node.js', { exact: true })).toBeVisible();
+    await expect(window.getByText('V8', { exact: true })).toBeVisible();
+    await expect(window.getByText('操作系统', { exact: true })).toBeVisible();
 
     // ── D10/D11：地址栏整条移除 / ← 返回工作台 / ⤢ 内容专注（只藏竖栏）/ 设置标签可关可重开 ──
     await expect(window.getByLabel('地址栏')).toHaveCount(0); // 地址栏已整条移除（D11，任何标签下都没有）

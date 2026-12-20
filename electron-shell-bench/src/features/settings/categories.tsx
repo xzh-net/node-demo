@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import type { AppSettings, SettingsPatch } from '../../../shared/settings.ts';
+import type { AppInfo } from '../../../shared/ipc-map.ts';
 import {
   BoolControl,
   EnumControl,
@@ -407,27 +408,41 @@ export function DataCategory() {
   );
 }
 
-// ── 关于（版本真实读 app:info；其余静态/占位） ──
+// ── 关于（原生对话框全字段的归宿：版本/运行时逐行真实读 app:info；安全静态 + 占位按钮） ──
+
+const monoValue =
+  'font-mono text-xs text-slate-600 dark:text-slate-300';
 
 export function AboutCategory() {
-  const [version, setVersion] = useState('—');
+  const [info, setInfo] = useState<AppInfo | null>(null);
   useEffect(() => {
     void window.shellbench
       .invoke('app:info')
-      .then(info => setVersion(info.version))
+      .then(result => setInfo(result))
       .catch(() => undefined);
   }, []);
+  const value = (text: string | undefined): string => text || '—';
 
   return (
     <>
       <Section>
         <Row label="版本">
-          <span className="font-mono text-xs text-slate-600 dark:text-slate-300">v{version}</span>
+          <span className={monoValue}>v{value(info?.version)}</span>
         </Row>
-        <Row label="运行时">
-          <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-            Electron · React · TypeScript
-          </span>
+        <Row label="Electron">
+          <span className={monoValue}>{value(info?.electron)}</span>
+        </Row>
+        <Row label="Chromium">
+          <span className={monoValue}>{value(info?.chrome)}</span>
+        </Row>
+        <Row label="Node.js">
+          <span className={monoValue}>{value(info?.node)}</span>
+        </Row>
+        <Row label="V8">
+          <span className={monoValue}>{value(info?.v8)}</span>
+        </Row>
+        <Row label="操作系统">
+          <span className={monoValue}>{value(info?.os)}</span>
         </Row>
         <Row
           label="安全"

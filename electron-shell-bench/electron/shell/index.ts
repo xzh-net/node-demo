@@ -8,6 +8,7 @@
 
 import { app, BrowserWindow, dialog, nativeTheme } from 'electron';
 import { join } from 'node:path';
+import os from 'node:os';
 import type { InvokeChannel } from '../../shared/ipc-channels.ts';
 import type { ChannelHandler } from '../../shared/ipc.ts';
 import type { SettingsPayload } from '../../shared/ipc-map.ts';
@@ -150,6 +151,9 @@ export function createShell(config: ShellConfig): ShellHandle {
     electron: process.versions.electron ?? '',
     chrome: process.versions.chrome ?? '',
     node: process.versions.node,
+    // 原生关于对话框（D9 移除）的字段归宿：设置-关于页逐行展示
+    v8: process.versions.v8 ?? '',
+    os: `${os.type()} ${os.arch()} ${os.release()}`,
     packaged: app.isPackaged,
   }));
 

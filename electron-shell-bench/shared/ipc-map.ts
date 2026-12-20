@@ -12,6 +12,10 @@ export interface AppInfo {
   electron: string;
   chrome: string;
   node: string;
+  /** V8 引擎版本（原生关于对话框字段的归宿，D9 后在设置-关于展示） */
+  v8: string;
+  /** 操作系统详情：`${os.type()} ${os.arch()} ${os.release()}`（如 Windows_NT x64 10.0.x） */
+  os: string;
   /** 打包态判定：渲染端据此决定是否挂 F12 等 dev 专属键位（生产零占用） */
   packaged: boolean;
 }
