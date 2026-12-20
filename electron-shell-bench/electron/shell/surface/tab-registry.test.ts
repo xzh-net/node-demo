@@ -64,6 +64,30 @@ describe('TabRegistry（主进程权威状态）', () => {
     expect(registry.get(web.id)).toBeUndefined();
   });
 
+  it('设置标签可关闭（D10）；工作台等业务标签仍不可关闭', () => {
+    const { registry } = makeRegistry();
+    registry.seedFeatures(resolveSeedTabs([{ id: 'home', route: '#/', title: '工作台' }]));
+    expect(registry.close('settings')).toBe(true);
+    expect(registry.close('home')).toBe(false);
+  });
+
+  it('ensureFeature：按路由重建已关闭的标签（closeable 跟随种子），未知路由返回 null', () => {
+    const { registry } = makeRegistry();
+    registry.seedFeatures(resolveSeedTabs([{ id: 'home', route: '#/', title: '工作台' }]));
+    registry.close('settings');
+    expect(registry.get('settings')).toBeUndefined();
+
+    const reopened = registry.ensureFeature('#/settings');
+    expect(reopened?.id).toBe('settings');
+    expect(reopened?.closeable).toBe(true);
+    expect(registry.get('settings')?.closeable).toBe(true);
+    expect(registry.ensureFeature('#/nope')).toBeNull();
+
+    // 已存在时返回既有标签（不重复播种）
+    expect(registry.ensureFeature('#/settings')?.id).toBe('settings');
+    expect(registry.count()).toBe(2);
+  });
+
   it('activate 不存在的 id 返回 false', () => {
     const { registry } = makeRegistry();
     registry.seedFeatures([{ id: 'home', route: '#/', title: '欢迎' }]);
@@ -101,13 +125,13 @@ describe('resolveSeedTabs（createShell 播种序列）', () => {
       resolveSeedTabs([{ id: 'home', route: '#/', title: '欢迎' }]),
     ).toEqual([
       { id: 'home', route: '#/', title: '欢迎' },
-      { id: 'settings', route: '#/settings', title: '设置' },
+      { id: 'settings', route: '#/settings', title: '设置', closeable: true },
     ]);
   });
 
   it('未配置业务页时至少播种设置页', () => {
     expect(resolveSeedTabs()).toEqual([
-      { id: 'settings', route: '#/settings', title: '设置' },
+      { id: 'settings', route: '#/settings', title: '设置', closeable: true },
     ]);
     expect(resolveSeedTabs(undefined)).toEqual(resolveSeedTabs());
   });

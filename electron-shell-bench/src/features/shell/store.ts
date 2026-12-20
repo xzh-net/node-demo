@@ -18,6 +18,9 @@ interface ShellState {
   openTab(url?: string): Promise<void>;
   closeTab(tabId: string): Promise<void>;
   activateTab(tabId: string): Promise<void>;
+  /** 打开/激活 feature 路由页（D10）：置 hash；标签存在则激活，不存在则经
+   *  tabs:open 的 featureRoute 由主进程按种子重建（设置标签关闭后的重开路径）。 */
+  openFeature(route: string): Promise<void>;
   navigate(url: string): Promise<void>;
   back(): Promise<void>;
   forward(): Promise<void>;
@@ -49,6 +52,15 @@ export const useShellStore = create<ShellState>((set, get) => ({
   async activateTab(tabId) {
     if (get().activeId === tabId) return;
     await window.shellbench.invoke('tabs:activate', { tabId });
+  },
+  async openFeature(route) {
+    if (window.location.hash !== route) window.location.hash = route;
+    const target = get().tabs.find(tab => tab.kind === 'feature' && tab.route === route);
+    if (target) {
+      await get().activateTab(target.id);
+      return;
+    }
+    await window.shellbench.invoke('tabs:open', { featureRoute: route });
   },
   async navigate(url) {
     await window.shellbench.invoke('browser:navigate', { url });

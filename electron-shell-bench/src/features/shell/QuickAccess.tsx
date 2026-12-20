@@ -24,12 +24,9 @@ interface QuickCommand {
   run(): void;
 }
 
-/** 跳转 feature 路由：置 hash + 激活对应标签（与 Rail/TabBar 同语义：hash 相同也要显式激活） */
+/** 跳转 feature 路由：走 openFeature（置 hash + 激活或按种子重建，D10） */
 function gotoRoute(route: string): void {
-  const { tabs, activateTab } = useShellStore.getState();
-  if (window.location.hash !== route) window.location.hash = route;
-  const target = tabs.find(tab => tab.kind === 'feature' && tab.route === route);
-  if (target) void activateTab(target.id);
+  void useShellStore.getState().openFeature(route);
 }
 
 const COMMANDS: readonly QuickCommand[] = [

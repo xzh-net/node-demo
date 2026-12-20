@@ -7,6 +7,7 @@
 
 import { app, BrowserWindow, WebContentsView, type WebContents } from 'electron';
 import type { TabRecord, TabsSnapshot } from '../../../shared/tab.ts';
+import { ROW_HEIGHT } from '../../../shared/settings.ts';
 import { isDevtoolsUndocked } from '../devtools.ts';
 import { logWarn } from '../logging.ts';
 import { openExternalSafely } from '../safe-open.ts';
@@ -36,9 +37,18 @@ function navigationState(contents: WebContents): { canGoBack: boolean; canGoForw
 export class TabHost {
   private readonly views = new Map<string, WebContentsView>();
   private readonly deps: TabHostDeps;
+  /** 内容专注模式（D10）：隐藏竖栏+地址栏时 inset 收缩（渲染端发起） */
+  private focusMode = false;
 
   constructor(deps: TabHostDeps) {
     this.deps = deps;
+  }
+
+  /** 内容专注模式切换：全部视图按收缩后的 inset 重排（幂等）。 */
+  setFocusMode(focus: boolean): void {
+    if (this.focusMode === focus) return;
+    this.focusMode = focus;
+    this.relayout();
   }
 
   /** 按注册表快照同步视图：激活标签是 web → 显示、置顶并聚焦（浏览器惯例）；
@@ -196,8 +206,9 @@ export class TabHost {
       return;
     }
     const [width, height] = this.deps.window.getContentSize();
-    view.setBounds(
-      computeViewBounds([width, height], this.deps.chromeHeight, this.deps.railWidth),
-    );
+    // 内容专注（D10）：地址栏隐藏 → 顶让位减一行；竖栏隐藏 → 左让位清零
+    const top = this.focusMode ? this.deps.chromeHeight - ROW_HEIGHT : this.deps.chromeHeight;
+    const left = this.focusMode ? 0 : this.deps.railWidth;
+    view.setBounds(computeViewBounds([width, height], top, left));
   }
 }

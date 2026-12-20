@@ -1,7 +1,8 @@
 // 标签注册表（主进程权威状态，决议 D1 + 状态镜像模式 §5.6）：
 // - 纯数据 + 发布回调，不依赖 Electron——可在 node 环境直测
 // - 每次变更 revision++ 并推整包 TabsSnapshot，渲染端只镜像
-// - feature 标签不可关闭、由启动时播种；web 标签受 maxTabs 上限约束
+// - 工作台等业务 feature 标签不可关闭；设置标签可关（D10，种子 closeable），
+//   关后经 ensureFeature 按种子重建；web 标签受 maxTabs 上限约束
 
 import type { TabRecord, TabsSnapshot } from '../../../shared/tab.ts';
 
@@ -9,6 +10,8 @@ export interface FeatureSeed {
   id: string;
   route: string;
   title: string;
+  /** 关闭按钮可见性（缺省 false；设置标签 true） */
+  closeable?: boolean;
 }
 
 export interface TabRegistryDeps {
@@ -18,8 +21,13 @@ export interface TabRegistryDeps {
   maxTabs(): number;
 }
 
-/** 壳自带的设置页种子（设置页是壳能力，恒在播种序列最后）。 */
-export const SETTINGS_SEED: FeatureSeed = { id: 'settings', route: '#/settings', title: '设置' };
+/** 壳自带的设置页种子（设置页是壳能力，恒在播种序列最后；可关闭 +可重建，D10）。 */
+export const SETTINGS_SEED: FeatureSeed = {
+  id: 'settings',
+  route: '#/settings',
+  title: '设置',
+  closeable: true,
+};
 
 /** createShell 的播种序列（纯函数）：业务 featureTabs 在前，壳设置页恒在最后。
  *  业务页在 ShellConfig.featureTabs 登记；对应组件在渲染端 src/pages/index.ts 注册。 */
@@ -32,28 +40,53 @@ export class TabRegistry {
   private activeId: string | null = null;
   private revision = 0;
   private webCounter = 0;
+  private readonly seeds: FeatureSeed[] = [];
   private readonly deps: TabRegistryDeps;
 
   constructor(deps: TabRegistryDeps) {
     this.deps = deps;
   }
 
-  /** 启动时播种 feature 标签（幂等：已有同 id 则跳过）。 */
+  /** 启动时播种 feature 标签（幂等：已有同 id 则跳过；种子按 route 记忆供 ensureFeature 重建）。 */
   seedFeatures(seeds: readonly FeatureSeed[]): void {
     for (const seed of seeds) {
+      const remembered = this.seeds.findIndex(item => item.route === seed.route);
+      if (remembered >= 0) this.seeds[remembered] = seed;
+      else this.seeds.push(seed);
+
       if (this.tabs.some(tab => tab.id === seed.id)) continue;
       this.tabs.push({
         id: seed.id,
         kind: 'feature',
         route: seed.route,
         title: seed.title,
-        closeable: false,
+        closeable: seed.closeable ?? false,
       });
     }
     if (this.activeId === null && this.tabs.length > 0) {
       this.activeId = this.tabs[0].id;
     }
     this.publish();
+  }
+
+  /** 按路由确保 feature 标签存在（D10：设置标签关闭后的重开路径）；
+   *  已存在返回既有标签，未知路由（无种子）返回 null。 */
+  ensureFeature(route: string): TabRecord | null {
+    const existing = this.tabs.find(tab => tab.kind === 'feature' && tab.route === route);
+    if (existing) return { ...existing };
+
+    const seed = this.seeds.find(item => item.route === route);
+    if (!seed) return null;
+    const tab: TabRecord = {
+      id: seed.id,
+      kind: 'feature',
+      route: seed.route,
+      title: seed.title,
+      closeable: seed.closeable ?? false,
+    };
+    this.tabs.push(tab);
+    this.publish();
+    return { ...tab };
   }
 
   snapshot(): TabsSnapshot {

@@ -29,6 +29,21 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
 
   defineHandler('tabs:open', ([request]) => {
     const payload = obj(request ?? {}, '打开标签参数');
+
+    // D10：按路由确保 feature 标签（设置标签关闭后的重开路径；未知路由抛错）
+    const featureRoute =
+      payload.featureRoute !== undefined
+        ? nonEmptyStr(payload.featureRoute, '功能路由')
+        : undefined;
+    if (featureRoute !== undefined) {
+      const featureTab = registry.ensureFeature(featureRoute);
+      if (!featureTab) throw new Error('标签路由不存在');
+      registry.activate(featureTab.id);
+      syncHost();
+      deps.onActivated?.();
+      return featureTab;
+    }
+
     const rawUrl = payload.url !== undefined ? nonEmptyStr(payload.url, '标签地址') : undefined;
     const url = normalizeAddress(rawUrl ?? deps.getSettings().browser.homepage);
     if (!url) throw new Error('标签地址无效');
@@ -122,6 +137,13 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
       if (occluded) host.hideAll();
       else host.sync(registry.snapshot());
     }
+    return { ok: true } as const;
+  });
+
+  // 内容专注模式（D10）：渲染端隐藏竖栏+地址栏 → 视图按收缩后的 inset 重排
+  defineHandler('surface:set-focus-mode', ([focus]) => {
+    if (typeof focus !== 'boolean') throw new Error('参数必须是布尔值');
+    deps.getHost()?.setFocusMode(focus);
     return { ok: true } as const;
   });
 }

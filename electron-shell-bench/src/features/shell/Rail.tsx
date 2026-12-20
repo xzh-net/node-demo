@@ -18,15 +18,14 @@ const ITEM_ACTIVE =
 export function Rail({ route }: { route: string }) {
   const tabs = useShellStore(state => state.tabs);
   const activeId = useShellStore(state => state.activeId);
-  const activateTab = useShellStore(state => state.activateTab);
+  const openFeature = useShellStore(state => state.openFeature);
   const activeTab = tabs.find(tab => tab.id === activeId) ?? null;
 
   const activate = (item: RailItem): void => {
     if (!item.route) return; // 占位项：待业务接入（rail-items.ts）
-    // 与 TabBar.handleActivate 同语义：hash 相同不会触发 hashchange，激活必须显式调用
-    if (window.location.hash !== item.route) window.location.hash = item.route;
-    const target = tabs.find(tab => tab.kind === 'feature' && tab.route === item.route);
-    if (target) void activateTab(target.id);
+    // 走 openFeature（D10）：设置标签被关闭过也能按种子重建；
+    // 内部置 hash + 激活（hash 相同不触发 hashchange，激活必须显式）
+    void openFeature(item.route);
   };
 
   const renderItem = (item: RailItem) => {

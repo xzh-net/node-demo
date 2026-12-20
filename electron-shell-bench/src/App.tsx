@@ -5,7 +5,7 @@
 
 import { Component, useEffect, useState } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
-import { CHROME_HEIGHT, RAIL_WIDTH } from '../shared/settings.ts';
+import { RAIL_WIDTH, ROW_HEIGHT } from '../shared/settings.ts';
 import { matchesShortcut } from '../shared/shortcuts.ts';
 import { isNavigateRequest } from '../shared/events.ts';
 import type { AppInfo } from '../shared/ipc-map.ts';
@@ -24,7 +24,7 @@ import { getPages, registerPage } from './page-registry.ts';
 // 壳自带的设置页在框架侧注册；业务页面在 src/pages/index.ts 注册（成对约定见 page-registry.ts）
 registerPage('#/settings', SettingsView);
 
-const ROW_HEIGHT = CHROME_HEIGHT / 3; // 三行等高，必须与主进程 tab-host 的 chromeHeight 一致
+// ROW_HEIGHT 从 shared 导入（与主进程 tab-host 的 chrome 行高同源）
 
 function useHashRoute(): string {
   const [route, setRoute] = useState(() => window.location.hash || '#/');
@@ -105,6 +105,8 @@ export default function App() {
   // devtools 可用性（生产 false → 不挂任何 dev 专属键位）+ 状态区展示用的版本信息
   const [devtoolsAvailable, setDevtoolsAvailable] = useState<boolean | null>(null);
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
+  // 内容专注模式（D10）：隐藏竖栏+地址栏；标签栏保留（还原钮在其中）
+  const [focusMode, setFocusMode] = useState(false);
 
   // ── 订阅主进程事件 + 首次拉取（镜像模式：只接受权威推送）──
   useEffect(() => {
@@ -127,6 +129,11 @@ export default function App() {
       .catch(() => setDevtoolsAvailable(false));
     return () => disposers.forEach(dispose => dispose());
   }, [applySnapshot, setMaximized, applyPayload]);
+
+  // ── 内容专注模式（D10）：渲染端隐藏竖栏/地址栏，主进程同步收缩 web 视图让位 ──
+  useEffect(() => {
+    void window.shellbench.invoke('surface:set-focus-mode', focusMode).catch(() => undefined);
+  }, [focusMode]);
 
   // ── 主题：theme 设置 → <html class="dark">（system 跟随媒体查询）──
   useEffect(() => {
@@ -157,16 +164,13 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, [tabs, activateTab]);
 
-  // ── 菜单/系统发起的跳转（帮助→工作台）：置 hash + 显式激活 feature 标签。
-  // 显式激活不可省略：若当前停在 web 标签且 hash 恰好相同，不会有 hashchange
-  // 触发同步 B，web 视图将无法被隐藏。 ──
+  // ── 菜单/系统发起的跳转（帮助→工作台 / 关于→设置-关于）：置 hash + 激活或重建 feature 标签。
+  // 走 openFeature（D10）：标签被关闭过也能按种子重建；显式激活不可省略——若当前
+  // 停在 web 标签且 hash 恰好相同，不会有 hashchange 触发同步 B，web 视图将无法被隐藏。 ──
   useEffect(() => {
     return window.shellbench.on('app:navigate', payload => {
       if (!isNavigateRequest(payload)) return; // 信任边界：坏载荷丢弃
-      if (window.location.hash !== payload.route) window.location.hash = payload.route;
-      const { tabs: allTabs, activateTab: activate } = useShellStore.getState();
-      const target = allTabs.find(tab => tab.kind === 'feature' && tab.route === payload.route);
-      if (target) void activate(target.id);
+      void useShellStore.getState().openFeature(payload.route);
     });
   }, []);
 
@@ -235,17 +239,23 @@ export default function App() {
         </div>
       </header>
 
-      {/* 主行：左竖栏 + 右列（标签栏/地址栏/内容）——竖栏从标题栏下沿直达窗口底部 */}
+      {/* 主行：左竖栏 + 右列（标签栏/地址栏/内容）——竖栏从标题栏下沿直达窗口底部；
+          内容专注模式（D10）隐藏竖栏与地址栏，标签栏保留（还原钮在其中） */}
       <div className="flex min-h-0 flex-1">
-        <Rail route={route} />
+        {!focusMode && <Rail route={route} />}
         <div className="flex min-w-0 flex-1 flex-col">
           {/* 标签栏 + 地址栏（各 ROW_HEIGHT，与主进程 chrome 对齐） */}
           <div className="shrink-0" style={{ height: ROW_HEIGHT }}>
-            <TabBar />
+            <TabBar
+              focusMode={focusMode}
+              onToggleFocus={() => setFocusMode(value => !value)}
+            />
           </div>
-          <div className="shrink-0" style={{ height: ROW_HEIGHT }}>
-            <Navbar />
-          </div>
+          {!focusMode && (
+            <div className="shrink-0" style={{ height: ROW_HEIGHT }}>
+              <Navbar />
+            </div>
+          )}
           {/* 内容区：feature 页在此渲染；激活 web 标签时 WebContentsView 覆盖此区域（已让出竖栏宽度） */}
           <main className="min-h-0 flex-1 overflow-auto bg-mist dark:bg-graphite-900">
             <ErrorBoundary>{renderPage(route)}</ErrorBoundary>

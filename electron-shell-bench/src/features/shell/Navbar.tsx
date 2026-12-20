@@ -17,6 +17,8 @@ export function Navbar() {
   const reload = useShellStore(state => state.reload);
 
   const isWeb = activeTab?.kind === 'web';
+  // 设置标签无地址输入功能（D10）：导航按钮保留（对 feature 本就禁用），地址输入整条移除
+  const showAddressInput = !(activeTab?.kind === 'feature' && activeTab.route === '#/settings');
   const [input, setInput] = useState('');
 
   // 跟随激活标签的地址（外部导航、后退前进都会同步回输入框）
@@ -54,18 +56,20 @@ export function Navbar() {
         )}
       </button>
 
-      <input
-        type="text"
-        aria-label="地址栏"
-        spellCheck={false}
-        placeholder={isWeb ? '输入地址或搜索…' : '输入地址打开新标签，或搜索…'}
-        className="h-7 flex-1 rounded-md border border-slate-200 bg-mist px-3 font-mono text-xs text-graphite outline-none transition-all placeholder:font-sans placeholder:text-slate-400 focus:border-signal-500 focus:ring-2 focus:ring-signal-500/15 dark:border-white/10 dark:bg-graphite-900 dark:text-slate-200 dark:placeholder:text-slate-500"
-        value={input}
-        onChange={event => setInput(event.target.value)}
-        onKeyDown={event => {
-          if (event.key === 'Enter') submit();
-        }}
-      />
+      {showAddressInput && (
+        <input
+          type="text"
+          aria-label="地址栏"
+          spellCheck={false}
+          placeholder={isWeb ? '输入地址或搜索…' : '输入地址打开新标签，或搜索…'}
+          className="h-7 flex-1 rounded-md border border-slate-200 bg-mist px-3 font-mono text-xs text-graphite outline-none transition-all placeholder:font-sans placeholder:text-slate-400 focus:border-signal-500 focus:ring-2 focus:ring-signal-500/15 dark:border-white/10 dark:bg-graphite-900 dark:text-slate-200 dark:placeholder:text-slate-500"
+          value={input}
+          onChange={event => setInput(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === 'Enter') submit();
+          }}
+        />
+      )}
     </div>
   );
 }
