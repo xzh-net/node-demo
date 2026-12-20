@@ -28,6 +28,7 @@ import { registerSettingsHandlers, SettingsStore } from './settings.ts';
 import { closeSplash, showSplash } from './splash.ts';
 import { registerSurfaceHandlers } from './surface/handlers.ts';
 import { TabHost } from './surface/tab-host.ts';
+import { TerminalManager } from './terminal.ts';
 import { resolveSeedTabs, TabRegistry, type FeatureSeed } from './surface/tab-registry.ts';
 import { isTrayActive, syncTrayToSettings, type TrayHost } from './tray.ts';
 import { Updater, registerUpdateHandlers } from './updater.ts';
@@ -170,10 +171,23 @@ export function createShell(config: ShellConfig): ShellHandle {
 
   registerSettingsHandlers(store, broadcastSettings, config.settingsSections ?? []);
 
+  // 终端进程托管（D12）：输出广播回渲染端，退出标记注册表标题；
+  // 关窗必须 killAll（Windows 子进程不随父进程自动退出）
+  const terminalManager = new TerminalManager({
+    sendData: (tabId, data) => sendEvent('term:data', { tabId, data }),
+    onExit: tabId => {
+      const tab = tabRegistry.get(tabId);
+      if (tab && !tab.title.includes('已退出')) {
+        tabRegistry.update(tabId, { title: `${tab.title}（已退出）` });
+      }
+    },
+  });
+
   registerSurfaceHandlers({
     registry: tabRegistry,
     getHost: () => tabHost,
     getSettings: () => store.get(),
+    terminal: terminalManager,
     // 激活页变化（切换/新建/关闭回落）→ 调试工具跟随接力
     onActivated: () => devtools.follow(),
   });
@@ -266,6 +280,7 @@ export function createShell(config: ShellConfig): ShellHandle {
     });
     mainWindow.on('closed', () => {
       host.destroyAll();
+      terminalManager.killAll(); // D12：防孤儿 shell 进程
       tabHost = null;
       mainWindow = null;
     });

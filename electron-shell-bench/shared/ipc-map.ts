@@ -52,7 +52,10 @@ export interface IpcMap {
   'menu:popup': { args: [request: { index: number; x: number; y: number }]; result: { ok: true } };
 
   'tabs:get': { args: []; result: TabsSnapshot };
-  'tabs:open': { args: [request: { url?: string; featureRoute?: string }]; result: TabRecord };
+  'tabs:open': {
+    args: [request: { url?: string; featureRoute?: string; terminal?: boolean }];
+    result: TabRecord;
+  };
   'tabs:close': { args: [request: { tabId: string }]; result: { ok: true } };
   'tabs:activate': { args: [request: { tabId: string }]; result: { ok: true } };
 
@@ -67,6 +70,12 @@ export interface IpcMap {
   'browser:forward': { args: []; result: { ok: boolean } };
   'browser:reload': { args: []; result: { ok: true } };
 
+  // 终端（D12）：node-pty 在主进程持有真实 shell，xterm 在渲染端呈现；
+  // spawn 只在标签已存在时启动（渲染端先订阅 term:data 再 spawn，首屏输出不丢）
+  'term:spawn': { args: [request: { tabId: string; cols: number; rows: number }]; result: { ok: true } };
+  'term:input': { args: [request: { tabId: string; data: string }]; result: { ok: true } };
+  'term:resize': { args: [request: { tabId: string; cols: number; rows: number }]; result: { ok: true } };
+
   'update:check': { args: []; result: UpdateStatus };
   'update:status': { args: []; result: UpdateStatus };
   'update:quit-and-install': { args: []; result: { ok: true } };
@@ -80,4 +89,6 @@ export interface EventPayloadMap {
   /** 菜单/系统发起的页面跳转（如帮助→工作台），渲染端置 hash 并激活对应 feature 标签；
    *  category 可选：打开设置页时指定分类（菜单「关于」→ 设置-关于） */
   'app:navigate': { route: string; category?: string };
+  /** 终端 pty 输出（主进程广播，渲染端按 tabId 写入对应 xterm） */
+  'term:data': { tabId: string; data: string };
 }

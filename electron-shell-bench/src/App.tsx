@@ -15,6 +15,7 @@ import { SettingsView } from './features/settings/SettingsView.tsx';
 import { Navbar } from './features/shell/Navbar.tsx';
 import { Rail } from './features/shell/Rail.tsx';
 import { TabBar } from './features/shell/TabBar.tsx';
+import { TerminalView } from './features/shell/TerminalView.tsx';
 import { WindowControls } from './features/shell/WindowControls.tsx';
 import { useShellStore } from './features/shell/store.ts';
 import { TitlebarMenus } from './features/shell/TitlebarMenus.tsx';
@@ -100,6 +101,8 @@ export default function App() {
   const openTab = useShellStore(state => state.openTab);
   //地址栏行按激活标签类型条件渲染（D12：仅 web 显示）
   const activeTab = tabs.find(tab => tab.id === activeId) ?? null;
+  // 终端标签（D12）：keep-alive 常驻渲染，display 随激活切换
+  const terminalTabs = tabs.filter(tab => tab.kind === 'terminal');
 
   const applyPayload = useSettingsStore(state => state.applyPayload);
   const theme = useSettingsStore(state => state.settings?.appearance.theme);
@@ -250,7 +253,18 @@ export default function App() {
           )}
           {/* 内容区：feature 页在此渲染；激活 web 标签时 WebContentsView 覆盖此区域（已让出竖栏宽度） */}
           <main className="min-h-0 flex-1 overflow-auto bg-mist dark:bg-graphite-900">
-            <ErrorBoundary>{renderPage(route)}</ErrorBoundary>
+            <ErrorBoundary>
+          {renderPage(route)}
+          {terminalTabs.map(tab => (
+            <div
+              key={tab.id}
+              className="h-full"
+              style={{ display: tab.id === activeId ? 'block' : 'none' }}
+            >
+              <TerminalView tabId={tab.id} />
+            </div>
+          ))}
+        </ErrorBoundary>
           </main>
         </div>
       </div>

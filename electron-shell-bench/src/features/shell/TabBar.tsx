@@ -3,7 +3,7 @@
 // 激活态永远以主进程快照（activeId）为准，不在本地猜。
 // 视觉：激活标签 = 白面 + 信号青顶栏（标签条的经典语义），未激活 = 透明浮起。
 
-import { X } from 'lucide-react';
+import { Terminal, X } from 'lucide-react';
 import type { TabRecord } from '../../../shared/tab.ts';
 import { useShellStore } from './store.ts';
 
@@ -12,6 +12,13 @@ function Favicon({ tab }: { tab: TabRecord }) {
     return (
       <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-graphite text-[9px] font-bold text-white dark:bg-white dark:text-graphite">
         {tab.title.slice(0, 1)}
+      </span>
+    );
+  }
+  if (tab.kind === 'terminal') {
+    return (
+      <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-graphite text-white dark:bg-white dark:text-graphite">
+        <Terminal size={10} strokeWidth={2} aria-hidden="true" />
       </span>
     );
   }

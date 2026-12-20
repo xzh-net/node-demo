@@ -13,15 +13,15 @@ export interface RailItem {
   icon: LucideIcon;
   /** feature 页 hash 路由（须与 featureTabs/page-registry 成对登记） */
   route?: string;
-  /** 直接动作（D12） */
-  action?: 'new-web-tab';
+  /** 直接动作（D12）：网页/终端每次点击开新标签 */
+  action?: 'new-web-tab' | 'new-terminal';
 }
 
 /** 竖栏主体项（自上而下） */
 export const RAIL_ITEMS: readonly RailItem[] = [
   { id: 'home', label: '工作台', icon: House, route: '#/' },
   { id: 'web', label: '网页', icon: Globe, action: 'new-web-tab' },
-  { id: 'terminal', label: '终端', icon: Terminal },
+  { id: 'terminal', label: '终端', icon: Terminal, action: 'new-terminal' },
 ];
 
 /** 钉底项（竖栏最下方，mt-auto 固定） */

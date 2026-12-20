@@ -88,6 +88,19 @@ describe('TabRegistry（主进程权威状态）', () => {
     expect(registry.count()).toBe(2);
   });
 
+  it('创建终端标签（D12）：递增命名、可关闭、数量受 maxTabs 约束', () => {
+    const { registry } = makeRegistry(2);
+    const first = registry.createTerminal();
+    expect(first.kind).toBe('terminal');
+    expect(first.closeable).toBe(true);
+    expect(first.title).toBe('终端 1');
+    const second = registry.createTerminal();
+    expect(second.title).toBe('终端 2');
+    expect(() => registry.createTerminal()).toThrow(/上限/);
+    expect(registry.close(first.id)).toBe(true);
+    expect(registry.count()).toBe(1);
+  });
+
   it('activate 不存在的 id 返回 false', () => {
     const { registry } = makeRegistry();
     registry.seedFeatures([{ id: 'home', route: '#/', title: '欢迎' }]);

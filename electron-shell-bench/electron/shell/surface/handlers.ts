@@ -5,15 +5,18 @@
 import type { AppSettings } from '../../../shared/settings.ts';
 import type { TabRegistry } from './tab-registry.ts';
 import type { TabHost } from './tab-host.ts';
+import type { TerminalManager } from '../terminal.ts';
 import { normalizeAddress } from './browser-nav.ts';
 import { defineHandler } from '../ipc/define-handler.ts';
-import { nonEmptyStr, obj } from '../ipc/validate.ts';
+import { nonEmptyStr, num, obj } from '../ipc/validate.ts';
 
 export interface SurfaceDeps {
   registry: TabRegistry;
   /** host 在主窗口创建后才存在（IPC 只可能来自已加载的渲染端，天然晚于窗口） */
   getHost(): TabHost | null;
   getSettings(): AppSettings;
+  /** 终端进程托管（D12：term:* 通道与关标签杀进程） */
+  terminal: TerminalManager;
   /** 激活页变化（切换/新建/关闭回落）后的钩子——调试工具跟随接力用 */
   onActivated?(): void;
 }
@@ -30,7 +33,7 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
   defineHandler('tabs:open', ([request]) => {
     const payload = obj(request ?? {}, '打开标签参数');
 
-    // D10：按路由确保 feature 标签（设置标签关闭后的重开路径；未知路由抛错）
+    // D10/D12：按路由确保 feature 标签（设置标签关闭后的重开路径；未知路由抛错）
     const featureRoute =
       payload.featureRoute !== undefined
         ? nonEmptyStr(payload.featureRoute, '功能路由')
@@ -42,6 +45,15 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
       syncHost();
       deps.onActivated?.();
       return featureTab;
+    }
+
+    // D12：终端标签（竖栏每次点击开一个；pty 由渲染端订阅后 term:spawn 启动）
+    if (payload.terminal === true) {
+      const terminalTab = registry.createTerminal();
+      registry.activate(terminalTab.id);
+      syncHost();
+      deps.onActivated?.();
+      return terminalTab;
     }
 
     const rawUrl = payload.url !== undefined ? nonEmptyStr(payload.url, '标签地址') : undefined;
@@ -59,11 +71,14 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
   defineHandler('tabs:close', ([request]) => {
     const payload = obj(request ?? {}, '关闭标签参数');
     const tabId = nonEmptyStr(payload.tabId, '标签编号');
+    const closing = registry.get(tabId);
     if (!registry.close(tabId)) {
       // feature 标签不可关；不存在的 id 也走这里（不泄露额外信息）
       if (!registry.get(tabId)) throw new Error('标签不存在');
       return { ok: true } as const; // feature 标签：忽略而非报错
     }
+    // 终端标签：先杀 pty（防孤儿进程），再走统一的接力/销毁/同步
+    if (closing?.kind === 'terminal') deps.terminal.kill(tabId);
     // 先接力、后销毁：follow 必须在旧目标仍可询时采样意图（销毁后 getState
     // 返回 open:false 会早退丢接力——评审发现的顺序缺陷）；relay 内部会等
     // 旧面板异步关闭落定，与随后的 destroy 无竞态（isDestroyed 分支兜底）。
@@ -137,6 +152,34 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
       if (occluded) host.hideAll();
       else host.sync(registry.snapshot());
     }
+    return { ok: true } as const;
+  });
+
+  // ── 终端（D12）：node-pty 进程托管；标签须已存在（渲染端先订阅 term:data 再 spawn）──
+  defineHandler('term:spawn', ([request]) => {
+    const payload = obj(request ?? {}, '终端启动参数');
+    const tabId = nonEmptyStr(payload.tabId, '终端标签');
+    const cols = num(payload.cols, { min: 1, max: 1000 }, '列数');
+    const rows = num(payload.rows, { min: 1, max: 1000 }, '行数');
+    if (registry.get(tabId)?.kind !== 'terminal') throw new Error('标签不存在');
+    deps.terminal.spawn(tabId, cols, rows);
+    return { ok: true } as const;
+  });
+
+  defineHandler('term:input', ([request]) => {
+    const payload = obj(request ?? {}, '终端输入参数');
+    const tabId = nonEmptyStr(payload.tabId, '终端标签');
+    if (typeof payload.data !== 'string') throw new Error('输入必须是字符串');
+    deps.terminal.input(tabId, payload.data);
+    return { ok: true } as const;
+  });
+
+  defineHandler('term:resize', ([request]) => {
+    const payload = obj(request ?? {}, '终端尺寸参数');
+    const tabId = nonEmptyStr(payload.tabId, '终端标签');
+    const cols = num(payload.cols, { min: 1, max: 1000 }, '列数');
+    const rows = num(payload.rows, { min: 1, max: 1000 }, '行数');
+    deps.terminal.resize(tabId, cols, rows);
     return { ok: true } as const;
   });
 }

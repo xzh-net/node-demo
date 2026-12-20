@@ -1,9 +1,10 @@
 // 标签表面契约（决议 D1 混合模型）：
 // - kind 'web'：拥有独立 WebContentsView（外部站点，不可信，无 bridge）
 // - kind 'feature'：宿主渲染器里的 React 路由页（可信入口文档内）
+// - kind 'terminal'：宿主渲染器 xterm 视图 + 主进程 node-pty（D12，无 WebContentsView）
 // payload 按 kind 互斥：feature 才有 route，web 才有 url/导航状态。
 
-export type TabKind = 'feature' | 'web';
+export type TabKind = 'feature' | 'web' | 'terminal';
 
 export interface TabRecord {
   id: string;
@@ -27,7 +28,7 @@ export interface TabsSnapshot {
 }
 
 export function isTabKind(value: unknown): value is TabKind {
-  return value === 'feature' || value === 'web';
+  return value === 'feature' || value === 'web' || value === 'terminal';
 }
 
 export function isTabRecord(value: unknown): value is TabRecord {

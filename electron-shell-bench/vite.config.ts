@@ -8,7 +8,7 @@ import autoprefixer from 'autoprefixer';
 // 壳构建约定（docs/架构与移植指南.md §构建）：
 // - 渲染进程根目录为 src/（index.html 在 src 下），产物输出到 dist/
 // - 主进程打包为 ESM 单文件 dist-electron/main.mjs；preload 打包为 CJS（Electron 要求）
-// - electron 与 electron-updater 不打包（懒 require 的 CJS，运行时从 node_modules 解析）
+// - electron、electron-updater 与 node-pty 预编译包不打包（懒 require 的 CJS / 原生模块，运行时从 node_modules 解析）
 const at = (relative: string): string => fileURLToPath(new URL(relative, import.meta.url));
 
 // vite-plugin-electron 启动链的两个实测坑（根因与修法见 docs/开发规范.md §9）：
@@ -82,7 +82,7 @@ export default defineConfig({
               fileName: () => 'main.mjs',
             },
             rollupOptions: {
-              external: ['electron', 'electron-updater'],
+              external: ['electron', 'electron-updater', '@homebridge/node-pty-prebuilt-multiarch'],
               output: {
                 // 单文件主进程包：watch+reload 下多 chunk 可能出现"新入口已写、
                 // 依赖 chunk 未落盘"的解析竞态，一个文件就没有这个问题。

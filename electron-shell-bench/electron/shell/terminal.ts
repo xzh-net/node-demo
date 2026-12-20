@@ -1,0 +1,70 @@
+// 终端托管（D12）：node-pty 在主进程持有真实 shell 进程——
+// - 数据流：pty.onData → term:data 事件广播（渲染端按 tabId 写入对应 xterm）
+// - 生命周期：term:spawn 创建（同 tabId 重入 = 先杀旧再开新，防孤儿进程）、
+//   tabs:close / 关窗 killAll（Windows 下子进程不随父进程自动退出，必须显式杀）
+// - 退出回传：onExit → 注册表标题标记「已退出」
+
+import { spawn as ptySpawn } from '@homebridge/node-pty-prebuilt-multiarch';
+import type { IPty } from '@homebridge/node-pty-prebuilt-multiarch';
+
+export interface TerminalManagerDeps {
+  /** term:data 广播（createShell 接 sendEvent） */
+  sendData(tabId: string, data: string): void;
+  /** 进程退出回调（注入方更新注册表标题） */
+  onExit(tabId: string): void;
+}
+
+export class TerminalManager {
+  private readonly ptys = new Map<string, IPty>();
+  private readonly deps: TerminalManagerDeps;
+
+  constructor(deps: TerminalManagerDeps) {
+    this.deps = deps;
+  }
+
+  /** 启动（或重启）某标签的 shell。cols/rows 来自渲染端 xterm 实测尺寸。 */
+  spawn(tabId: string, cols: number, rows: number): void {
+    this.kill(tabId); // 重入保护：不残留旧进程
+    const shell =
+      process.env.ComSpec ??
+      (process.platform === 'win32' ? 'powershell.exe' : (process.env.SHELL ?? '/bin/bash'));
+    const cwd = process.env.USERPROFILE ?? process.env.HOME ?? '.';
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined),
+    );
+    const pty = ptySpawn(shell, [], { name: 'xterm-color', cols, rows, cwd, env });
+    pty.onData(data => this.deps.sendData(tabId, data));
+    pty.onExit(() => {
+      this.ptys.delete(tabId);
+      this.deps.onExit(tabId);
+    });
+    this.ptys.set(tabId, pty);
+  }
+
+  input(tabId: string, data: string): void {
+    this.ptys.get(tabId)?.write(data);
+  }
+
+  resize(tabId: string, cols: number, rows: number): void {
+    try {
+      this.ptys.get(tabId)?.resize(cols, rows);
+    } catch {
+      // 进程刚退出/尺寸竞态：忽略（下一次输入会暴露真实状态）
+    }
+  }
+
+  kill(tabId: string): void {
+    const pty = this.ptys.get(tabId);
+    if (!pty) return;
+    this.ptys.delete(tabId);
+    try {
+      pty.kill();
+    } catch {
+      // 已退出：忽略
+    }
+  }
+
+  killAll(): void {
+    for (const tabId of [...this.ptys.keys()]) this.kill(tabId);
+  }
+}

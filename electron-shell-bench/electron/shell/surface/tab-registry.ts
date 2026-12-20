@@ -40,6 +40,7 @@ export class TabRegistry {
   private activeId: string | null = null;
   private revision = 0;
   private webCounter = 0;
+  private terminalCounter = 0;
   private readonly seeds: FeatureSeed[] = [];
   private readonly deps: TabRegistryDeps;
 
@@ -126,6 +127,24 @@ export class TabRegistry {
       loading: true,
       canGoBack: false,
       canGoForward: false,
+    };
+    this.tabs.push(tab);
+    this.publish();
+    return { ...tab };
+  }
+
+  /** 创建终端标签（D12：竖栏每次点击开一个）；数量受 maxTabs 约束（进程安全）。 */
+  createTerminal(): TabRecord {
+    const limit = this.deps.maxTabs();
+    if (this.tabs.filter(tab => tab.kind === 'terminal').length >= limit) {
+      throw new Error(`终端数量已达上限（${limit} 个），请先关闭部分终端`);
+    }
+    this.terminalCounter += 1;
+    const tab: TabRecord = {
+      id: `term-${this.terminalCounter}`,
+      kind: 'terminal',
+      title: `终端 ${this.terminalCounter}`,
+      closeable: true,
     };
     this.tabs.push(tab);
     this.publish();

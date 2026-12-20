@@ -20,6 +20,7 @@ export function Rail({ route }: { route: string }) {
   const activeId = useShellStore(state => state.activeId);
   const openFeature = useShellStore(state => state.openFeature);
   const openTab = useShellStore(state => state.openTab);
+  const openTerminal = useShellStore(state => state.openTerminal);
   const activeTab = tabs.find(tab => tab.id === activeId) ?? null;
 
   const activate = (item: RailItem): void => {
@@ -33,7 +34,10 @@ export function Rail({ route }: { route: string }) {
       void openTab(); // D12：网页 = 每次点击开新标签（默认 homepage）
       return;
     }
-    // 占位项（终端等）：待业务接入（rail-items.ts）
+    if (item.action === 'new-terminal') {
+      void openTerminal(); // D12：终端 = 每次点击开新终端
+    }
+    // 其余为占位项（rail-items.ts）
   };
 
   const renderItem = (item: RailItem) => {

@@ -11,6 +11,7 @@ export const CHANNELS = {
   tabs: ['tabs:get', 'tabs:open', 'tabs:close', 'tabs:activate'],
   surface: ['surface:set-occluded'],
   browser: ['browser:navigate', 'browser:back', 'browser:forward', 'browser:reload'],
+  term: ['term:spawn', 'term:input', 'term:resize'],
   update: ['update:check', 'update:status', 'update:quit-and-install'],
 } as const;
 
@@ -31,6 +32,7 @@ export const EVENT_CHANNELS = [
   'window:maximize-state',
   'update:status-changed',
   'app:navigate',
+  'term:data',
 ] as const;
 
 export type EventChannel = (typeof EVENT_CHANNELS)[number];
