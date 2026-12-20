@@ -140,7 +140,7 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
     return { ok: true } as const;
   });
 
-  // 内容专注模式（D10）：渲染端隐藏竖栏+地址栏 → 视图按收缩后的 inset 重排
+  // 内容专注模式（D10/D11）：渲染端隐藏竖栏 → 视图按收缩后的 x inset 重排
   defineHandler('surface:set-focus-mode', ([focus]) => {
     if (typeof focus !== 'boolean') throw new Error('参数必须是布尔值');
     deps.getHost()?.setFocusMode(focus);

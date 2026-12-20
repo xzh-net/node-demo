@@ -76,11 +76,10 @@ export const SHELL_SECTIONS: ReadonlyArray<{ id: SettingsSectionId; label: strin
   { id: 'about', label: '关于' },
 ];
 
-/** 固定 chrome 行高与三行总高（标题栏/标签栏/地址栏各一行）——
- *  渲染端行高与主进程 WebContentsView 的 y 偏移都以它为准（单位 px）；
- *  内容专注模式（D10）隐藏地址栏时主进程按 ROW_HEIGHT 收缩 y 让位。 */
+/** 固定 chrome 行高与两行总高（标题栏/标签栏；地址栏已随 D11 整条移除）——
+ *  渲染端行高与主进程 WebContentsView 的 y 偏移都以它为准（单位 px）。 */
 export const ROW_HEIGHT = 36;
-export const CHROME_HEIGHT = ROW_HEIGHT * 3;
+export const CHROME_HEIGHT = ROW_HEIGHT * 2;
 
 /** 左侧竖栏宽度——三处必须同步改：主进程 WebContentsView 的 x 让位
  * （view-bounds）、渲染端 Rail 组件、标题栏 logo 槽（对齐契约：上下连成一条竖轨）。 */

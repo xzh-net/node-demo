@@ -109,7 +109,7 @@ export function TabBar({
         <Plus size={14} strokeWidth={2.5} aria-hidden="true" />
       </button>
 
-      {/* 右侧控制组（D10）：⤢ 内容专注（隐藏竖栏+地址栏，标签栏保留放还原钮）+ ← 返回工作台 */}
+      {/* 右侧控制组（D10/D11）：⤢ 内容专注（隐藏竖栏，标签栏保留放还原钮）+ ← 返回工作台 */}
       <div className="ml-auto flex shrink-0 items-center gap-1 pb-0.5">
         <button
           type="button"

@@ -21,10 +21,6 @@ interface ShellState {
   /** 打开/激活 feature 路由页（D10）：置 hash；标签存在则激活，不存在则经
    *  tabs:open 的 featureRoute 由主进程按种子重建（设置标签关闭后的重开路径）。 */
   openFeature(route: string): Promise<void>;
-  navigate(url: string): Promise<void>;
-  back(): Promise<void>;
-  forward(): Promise<void>;
-  reload(): Promise<void>;
 }
 
 export const useShellStore = create<ShellState>((set, get) => ({
@@ -61,18 +57,6 @@ export const useShellStore = create<ShellState>((set, get) => ({
       return;
     }
     await window.shellbench.invoke('tabs:open', { featureRoute: route });
-  },
-  async navigate(url) {
-    await window.shellbench.invoke('browser:navigate', { url });
-  },
-  async back() {
-    await window.shellbench.invoke('browser:back');
-  },
-  async forward() {
-    await window.shellbench.invoke('browser:forward');
-  },
-  async reload() {
-    await window.shellbench.invoke('browser:reload');
   },
 }));
 

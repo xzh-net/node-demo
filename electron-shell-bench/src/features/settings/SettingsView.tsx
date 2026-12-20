@@ -36,7 +36,7 @@ const SECTION_BLURBS: Record<string, string> = {
   appearance: '主题与界面外观',
   editor: '编辑器字体与字号',
   terminal: '内置终端字体与默认 shell',
-  application: '窗口关闭、地址栏与快捷键等应用行为',
+  application: '窗口关闭、新标签与快捷键等应用行为',
   data: '启动恢复、数据位置与重置',
   about: '版本与运行时信息',
 };

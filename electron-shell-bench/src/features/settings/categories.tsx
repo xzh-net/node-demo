@@ -332,7 +332,7 @@ export function ApplicationCategory({ settings, update }: CategoryProps) {
         />
         <EnumControl
           label="搜索引擎"
-          hint="地址栏非 URL 输入时的搜索来源（占位）"
+          hint="搜索来源（占位；地址栏已随 D11 移除，待接搜索入口）"
           value={engine}
           options={[
             { value: 'google', label: 'Google' },
@@ -351,7 +351,7 @@ export function ApplicationCategory({ settings, update }: CategoryProps) {
       <Section title="浏览器">
         <TextControl
           label="新标签页地址"
-          hint="点击 + 或在地址栏回车（空输入）时打开的地址，仅支持 http/https"
+          hint="点击标签栏 + 时打开的地址，仅支持 http/https"
           value={settings.browser.homepage}
           onCommit={homepage => void update({ browser: { homepage } })}
         />

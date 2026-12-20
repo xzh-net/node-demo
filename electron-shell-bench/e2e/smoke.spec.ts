@@ -1,6 +1,6 @@
 // e2e 冒烟：启动打包形态的壳（构建产物 + dist），验证
 // 窗口可见 → IPC 往返 → 设置读写 → hash 路由 → CSP 探针 →（P1）
-// 标签体系 → 地址栏导航 → 设置页控件 → 窗口按钮。
+// 标签体系 → browser:navigate 通道 → 设置页控件 → 窗口按钮。
 // 运行方式：npm run test:e2e（会先 build；直接 npm run e2e 需要已有构建产物）。
 
 import { mkdtemp, readFile } from 'node:fs/promises';
@@ -103,17 +103,15 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     // 工作台页无按钮（首页只剩时钟）→ 改走标签栏 + 新建 → tabs:open → 默认 homepage
     await window.getByRole('tab').getByText('工作台', { exact: true }).click();
     await window.getByLabel('新建标签页').click();
-    await expect(window.getByLabel('地址栏')).toBeVisible();
+    await expect(window.getByLabel('地址栏')).toHaveCount(0); // 地址栏已整条移除（D11）
     const afterOpen = (await invokeOn(window, 'tabs:get')) as unknown as TabsSnapshot;
     expect(afterOpen.tabs).toHaveLength(3); // 2 feature + 1 web
     const webTab = afterOpen.tabs.find(tab => tab.kind === 'web');
     expect(webTab?.url).toContain('example.com');
     expect(afterOpen.activeId).toBe(webTab?.id); // 新标签自动激活
 
-    // 地址栏导航（浏览器:navigate → 归一化 → 加载）
-    const addressInput = window.getByLabel('地址栏');
-    await addressInput.fill('localhost:5173');
-    await addressInput.press('Enter');
+    // 地址导航通道仍可用（地址栏 UI 已随 D11 移除）：直接走 browser:navigate 契约
+    await invokeOn(window, 'browser:navigate', { url: 'localhost:5173' });
     await expect
       .poll(async () => {
         const snapshot = (await invokeOn(window, 'tabs:get')) as unknown as TabsSnapshot;
@@ -179,21 +177,19 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     await expect(aside.getByRole('button', { name: '关于' })).toHaveAttribute('aria-current', 'page');
     await expect(window.getByText('版本', { exact: true })).toBeVisible();
 
-    // ── D10：设置标签无地址输入 / ← 返回工作台 / ⤢ 内容专注 / 设置标签可关可重开 ──
-    await expect(window.getByLabel('地址栏')).toHaveCount(0); // 设置页激活 → 无地址输入
+    // ── D10/D11：地址栏整条移除 / ← 返回工作台 / ⤢ 内容专注（只藏竖栏）/ 设置标签可关可重开 ──
+    await expect(window.getByLabel('地址栏')).toHaveCount(0); // 地址栏已整条移除（D11，任何标签下都没有）
 
-    // ← 返回工作台：回 #/ ，工作台标签的地址输入回来
+    // ← 返回工作台：回 #/
     await window.getByRole('button', { name: '返回工作台' }).click();
     await expect.poll(() => new URL(window.url()).hash).toBe('#/');
-    await expect(window.getByLabel('地址栏')).toHaveCount(1);
+    await expect(window.getByRole('tab').getByText('工作台', { exact: true })).toBeVisible();
 
-    // ⤢ 内容专注：隐藏竖栏与地址栏（标签栏保留放还原钮），再点还原
+    // ⤢ 内容专注：隐藏竖栏（标签栏保留放还原钮），再点还原
     await window.getByRole('button', { name: '内容专注' }).click();
     await expect(window.locator('nav[data-testid="rail"]')).toHaveCount(0);
-    await expect(window.getByLabel('地址栏')).toHaveCount(0);
     await window.getByRole('button', { name: '退出内容专注' }).click();
     await expect(window.locator('nav[data-testid="rail"]')).toBeVisible();
-    await expect(window.getByLabel('地址栏')).toHaveCount(1);
 
     // 设置标签可关闭 → 回落工作台 → 竖栏「设置」经 ensureFeature 重开
     await window
@@ -205,7 +201,7 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     await window.locator('nav[data-testid="rail"]').getByRole('button', { name: '设置' }).click();
     await expect(window.getByRole('tab')).toHaveCount(2);
     await expect(window.getByRole('searchbox', { name: '搜索设置' })).toBeVisible();
-    await expect(window.getByLabel('地址栏')).toHaveCount(0); // 重开后仍无地址输入
+    await expect(window.getByLabel('地址栏')).toHaveCount(0); // 全局无地址栏
 
     // ── P1：窗口按钮（自绘 WindowControls，决议 D5）──
     await expect(window.getByTestId('window-controls').getByLabel('最小化')).toBeVisible();

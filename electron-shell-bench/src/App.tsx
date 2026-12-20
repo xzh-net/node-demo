@@ -1,4 +1,4 @@
-// 壳框架：固定 chrome = 标题栏 / 标签栏 / 地址栏（总高 CHROME_HEIGHT）+ 左侧竖栏（RAIL_WIDTH）
+// 壳框架：固定 chrome = 标题栏 / 标签栏（总高 CHROME_HEIGHT；地址栏已随 D11 移除）+ 左侧竖栏（RAIL_WIDTH）
 // + hash 路由 + 错误边界 + 主进程状态订阅。
 // 视觉系统（方案 A）：仪表台调性——石墨蓝机身、信号青主色、琥珀读数；
 // 颜色/阴影一律取自 tailwind.config.ts 的 token，组件内不散落硬编码色值。
@@ -11,7 +11,6 @@ import { isNavigateRequest } from '../shared/events.ts';
 import type { AppInfo } from '../shared/ipc-map.ts';
 import { useSettingsStore } from './features/settings/store.ts';
 import { SettingsView } from './features/settings/SettingsView.tsx';
-import { Navbar } from './features/shell/Navbar.tsx';
 import { Rail } from './features/shell/Rail.tsx';
 import { TabBar } from './features/shell/TabBar.tsx';
 import { WindowControls } from './features/shell/WindowControls.tsx';
@@ -105,7 +104,7 @@ export default function App() {
   // devtools 可用性（生产 false → 不挂任何 dev 专属键位）+ 状态区展示用的版本信息
   const [devtoolsAvailable, setDevtoolsAvailable] = useState<boolean | null>(null);
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
-  // 内容专注模式（D10）：隐藏竖栏+地址栏；标签栏保留（还原钮在其中）
+  // 内容专注模式（D10/D11）：隐藏竖栏；标签栏保留（还原钮在其中）
   const [focusMode, setFocusMode] = useState(false);
 
   // ── 订阅主进程事件 + 首次拉取（镜像模式：只接受权威推送）──
@@ -130,7 +129,7 @@ export default function App() {
     return () => disposers.forEach(dispose => dispose());
   }, [applySnapshot, setMaximized, applyPayload]);
 
-  // ── 内容专注模式（D10）：渲染端隐藏竖栏/地址栏，主进程同步收缩 web 视图让位 ──
+  // ── 内容专注模式（D10/D11）：渲染端隐藏竖栏，主进程同步收缩 web 视图让位 ──
   useEffect(() => {
     void window.shellbench.invoke('surface:set-focus-mode', focusMode).catch(() => undefined);
   }, [focusMode]);
@@ -239,23 +238,18 @@ export default function App() {
         </div>
       </header>
 
-      {/* 主行：左竖栏 + 右列（标签栏/地址栏/内容）——竖栏从标题栏下沿直达窗口底部；
-          内容专注模式（D10）隐藏竖栏与地址栏，标签栏保留（还原钮在其中） */}
+      {/* 主行：左竖栏 + 右列（标签栏/内容）——竖栏从标题栏下沿直达窗口底部；
+          内容专注模式（D10/D11）隐藏竖栏，标签栏保留（还原钮在其中） */}
       <div className="flex min-h-0 flex-1">
         {!focusMode && <Rail route={route} />}
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* 标签栏 + 地址栏（各 ROW_HEIGHT，与主进程 chrome 对齐） */}
+          {/* 标签栏（ROW_HEIGHT，与主进程 chrome 对齐） */}
           <div className="shrink-0" style={{ height: ROW_HEIGHT }}>
             <TabBar
               focusMode={focusMode}
               onToggleFocus={() => setFocusMode(value => !value)}
             />
           </div>
-          {!focusMode && (
-            <div className="shrink-0" style={{ height: ROW_HEIGHT }}>
-              <Navbar />
-            </div>
-          )}
           {/* 内容区：feature 页在此渲染；激活 web 标签时 WebContentsView 覆盖此区域（已让出竖栏宽度） */}
           <main className="min-h-0 flex-1 overflow-auto bg-mist dark:bg-graphite-900">
             <ErrorBoundary>{renderPage(route)}</ErrorBoundary>
