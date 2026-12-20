@@ -71,6 +71,15 @@ describe('sanitizeSettings（信任边界）', () => {
     expect(sanitizeSettings({ browser: { homepage: '' } }).browser.homepage).toBe('');
   });
 
+  it('旧默认 example.com 迁移为空白（D13 遗留值迁移：已持久化的旧配置不再预载示例站）', () => {
+    expect(sanitizeSettings({ browser: { homepage: 'https://example.com/' } }).browser.homepage).toBe(
+      '',
+    );
+    expect(sanitizeSettings({ browser: { homepage: 'https://example.com' } }).browser.homepage).toBe(
+      '',
+    );
+  });
+
   it('maxTabs 夹紧到 [1, 30]', () => {
     expect(sanitizeSettings({ browser: { maxTabs: 999 } }).browser.maxTabs).toBe(30);
     expect(sanitizeSettings({ browser: { maxTabs: 0 } }).browser.maxTabs).toBe(1);

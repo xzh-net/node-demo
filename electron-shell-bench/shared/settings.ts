@@ -122,6 +122,11 @@ export function sanitizeSettings(input: unknown, base: AppSettings = DEFAULT_SET
   const themeRaw = appearance.theme === 'auto' ? 'system' : appearance.theme;
   const closeRaw = windowSection.closeBehavior === 'quit' ? 'exit' : windowSection.closeBehavior;
   const newTab = asNonEmptyString(shortcutSection.newTab, base.shortcuts.newTab).slice(0, 32);
+  // D13 遗留值迁移：旧出厂默认 example.com（含已持久化的旧配置）→ 空白新标签页
+  const homepageRaw =
+    browserSection.homepage === 'https://example.com/' || browserSection.homepage === 'https://example.com'
+      ? ''
+      : browserSection.homepage;
 
   return {
     version: SETTINGS_VERSION,
@@ -135,7 +140,7 @@ export function sanitizeSettings(input: unknown, base: AppSettings = DEFAULT_SET
       autoCheck: asBool(updateSection.autoCheck, base.update.autoCheck),
     },
     browser: {
-      homepage: asHomepage(browserSection.homepage, base.browser.homepage),
+      homepage: asHomepage(homepageRaw, base.browser.homepage),
       maxTabs: clampNumber(browserSection.maxTabs, 1, 30, base.browser.maxTabs),
     },
     shortcuts: {
