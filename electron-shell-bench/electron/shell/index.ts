@@ -44,7 +44,7 @@ export interface ShellConfig {
   /** 业务 feature 页面标签（渲染端组件须在 src/pages/index.ts 的注册表配对注册；
    *  壳自带的设置页恒在最后，无需登记）。 */
   featureTabs?: readonly FeatureSeed[];
-  /** 帮助菜单导航项（如 { label: '欢迎', route: '#/' }）；不配置则帮助菜单无导航项。 */
+  /** 帮助菜单导航项（如 { label: '工作台', route: '#/' }）；不配置则帮助菜单无导航项。 */
   helpNavigation?: ReadonlyArray<{ label: string; route: string }>;
   /** 业务设置分区（设置页导航会追加这些分区；控件由业务在渲染端实现）。 */
   settingsSections?: Array<{ id: string; label: string }>;

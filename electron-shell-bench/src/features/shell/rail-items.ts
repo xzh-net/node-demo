@@ -16,7 +16,7 @@ export interface RailItem {
 
 /** 竖栏主体项（自上而下） */
 export const RAIL_ITEMS: readonly RailItem[] = [
-  { id: 'home', label: '欢迎', icon: House, route: '#/' },
+  { id: 'home', label: '工作台', icon: House, route: '#/' },
   { id: 'web', label: '网页', icon: Globe },
   { id: 'terminal', label: '终端', icon: Terminal },
 ];

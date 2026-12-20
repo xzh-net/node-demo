@@ -140,7 +140,7 @@ export function installAppMenu(options: AppMenuOptions = {}): void {
     {
       label: '帮助',
       submenu: [
-        // 业务导航项（如"欢迎"）来自 ShellConfig.helpNavigation——壳不写死业务路由
+        // 业务导航项（如"工作台"）来自 ShellConfig.helpNavigation——壳不写死业务路由
         ...(options.helpNavigation ?? []).map(item => ({
           label: item.label,
           click: () => options.navigate?.(item.route),

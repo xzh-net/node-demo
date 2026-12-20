@@ -3,6 +3,6 @@
 // 同时在 electron/index.ts 的 featureTabs 登记标签（漏一侧 = 有标签无页面 / 有页面无标签）。
 
 import { registerPage } from '../page-registry.ts';
-import HomePage from './Home.tsx';
+import WorkbenchPage from './Workbench.tsx';
 
-registerPage('#/', HomePage);
+registerPage('#/', WorkbenchPage);

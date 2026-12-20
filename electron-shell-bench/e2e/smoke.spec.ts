@@ -100,8 +100,8 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     // 此前已点过「设置」标签 → activeId 为 settings（同步机制行为正确）
     expect(initialSnapshot.activeId).toBe('settings');
 
-    // 欢迎页无按钮（首页只剩时钟）→ 改走标签栏 + 新建 → tabs:open → 默认 homepage
-    await window.getByTestId('tab-bar').getByText('欢迎', { exact: true }).click();
+    // 工作台页无按钮（首页只剩时钟）→ 改走标签栏 + 新建 → tabs:open → 默认 homepage
+    await window.getByTestId('tab-bar').getByText('工作台', { exact: true }).click();
     await window.getByLabel('新建标签页').click();
     await expect(window.getByLabel('地址栏')).toBeVisible();
     const afterOpen = (await invokeOn(window, 'tabs:get')) as unknown as TabsSnapshot;
@@ -209,8 +209,8 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     expect(viewInjected).toBe(true);
     await expect.poll(async () => await devtoolsState()).toEqual({ open: true, target: 'web' });
 
-    // e) 接力跟随：调试页开着时切回欢迎标签 → 目标自动转移到宿主（切窗体调试页跟着走）
-    await window.getByTestId('tab-bar').getByText('欢迎', { exact: true }).click();
+    // e) 接力跟随：调试页开着时切回工作台标签 → 目标自动转移到宿主（切窗体调试页跟着走）
+    await window.getByTestId('tab-bar').getByText('工作台', { exact: true }).click();
     await expect.poll(async () => await devtoolsState()).toEqual({ open: true, target: 'host' });
     await expect.poll(devtoolsOpened).toBe(true);
 
@@ -253,12 +253,12 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     await window.getByTestId('tab-bar').getByText('设置', { exact: true }).click();
     const search = window.getByRole('searchbox', { name: '搜索设置' });
     await search.fill('临时状态');
-    await window.getByTestId('tab-bar').getByText('欢迎', { exact: true }).click();
+    await window.getByTestId('tab-bar').getByText('工作台', { exact: true }).click();
     await window.getByTestId('tab-bar').getByText('设置', { exact: true }).click();
     await expect(search).toHaveValue('临时状态'); // 卸载重挂会清空 → 该断言失败即回归
     await search.fill('');
 
-    // 帮助→欢迎（app:navigate 事件）：从设置页回欢迎页
+    // 帮助→工作台（app:navigate 事件）：从设置页回工作台页
     await app.evaluate(({ BrowserWindow }) => {
       const main = BrowserWindow.getAllWindows().find(candidate =>
         candidate.webContents.getURL().startsWith('shellbench://'),
@@ -266,7 +266,7 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
       main?.webContents.send('app:navigate', { route: '#/' });
     });
     await expect.poll(() => new URL(window.url()).hash).toBe('#/');
-    await expect(window.locator('time')).toBeVisible(); // 回欢迎页 = 时钟可见
+    await expect(window.locator('time')).toBeVisible(); // 回工作台页 = 时钟可见
 
     // 标题栏自绘菜单（方案①）：顶级菜单五项（用户裁定恢复），
     // menu:list 返回什么，标题栏就渲染什么（渲染端零硬编码）
@@ -286,7 +286,7 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     expect(viewAccels).toContain('zoomin=CommandOrControl+='); // 主键盘 = 键
     expect(viewAccels).toContain('zoomin=CommandOrControl+numadd'); // 小键盘 +
     expect(viewAccels).toContain('zoomout=CommandOrControl+numsub'); // 小键盘 -
-    // 末步点击：帮助 → 直弹二级子菜单（欢迎/切换开发人员工具/检查更新/关于，无三级；其后清理只有 app.close）
+    // 末步点击：帮助 → 直弹二级子菜单（工作台/切换开发人员工具/检查更新/关于，无三级；其后清理只有 app.close）
     await window.getByText('帮助', { exact: true }).click();
   } finally {
     await app.close();

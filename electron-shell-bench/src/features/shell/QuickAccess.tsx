@@ -33,7 +33,7 @@ function gotoRoute(route: string): void {
 }
 
 const COMMANDS: readonly QuickCommand[] = [
-  { id: 'home', group: 'open', label: '打开欢迎页', hint: '转到欢迎页', icon: House, run: () => gotoRoute('#/') },
+  { id: 'home', group: 'open', label: '打开工作台', hint: '转到工作台', icon: House, run: () => gotoRoute('#/') },
   {
     id: 'settings',
     group: 'open',

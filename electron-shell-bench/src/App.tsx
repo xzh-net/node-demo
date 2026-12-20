@@ -157,7 +157,7 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, [tabs, activateTab]);
 
-  // ── 菜单/系统发起的跳转（帮助→欢迎）：置 hash + 显式激活 feature 标签。
+  // ── 菜单/系统发起的跳转（帮助→工作台）：置 hash + 显式激活 feature 标签。
   // 显式激活不可省略：若当前停在 web 标签且 hash 恰好相同，不会有 hashchange
   // 触发同步 B，web 视图将无法被隐藏。 ──
   useEffect(() => {
