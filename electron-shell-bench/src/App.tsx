@@ -21,10 +21,12 @@ import { useShellStore } from './features/shell/store.ts';
 import { TitlebarMenus } from './features/shell/TitlebarMenus.tsx';
 import { TitlebarPills } from './features/shell/TitlebarPills.tsx';
 import { Logo } from './components/Logo.tsx';
-import { getPages, registerPage } from './page-registry.ts';
+import { getPages, registerPage, unregisterPage } from './page-registry.ts';
 
 // 壳自带的设置页在框架侧注册；业务页面在 src/pages/index.ts 注册（成对约定见 page-registry.ts）
 registerPage('#/settings', SettingsView);
+// HMR：模块重执行前先注销，否则重复注册抛错 → 热更新失败 → 渲染层滞留旧代码
+import.meta.hot?.dispose(() => unregisterPage('#/settings'));
 
 // ROW_HEIGHT 从 shared 导入（与主进程 tab-host 的 chrome 行高同源）
 

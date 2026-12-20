@@ -38,6 +38,21 @@ describe('page-registry', () => {
     expect(() => registerPage('#/', FakePage)).toThrow(/shellbench:/);
   });
 
+  it('unregister 后同路由可重新注册（HMR：模块重执行前先注销，热更新不抛错）', async () => {
+    const { registerPage, unregisterPage, getPages } = await freshRegistry();
+    registerPage('#/', FakePage);
+    unregisterPage('#/');
+    expect(getPages()).toEqual([]);
+    registerPage('#/', FakePage); // 重注册 = 热更新后的模块再次执行
+    expect(getPages()).toEqual([{ route: '#/', component: FakePage }]);
+  });
+
+  it('unregisterPage 不存在的路由静默无效果', async () => {
+    const { unregisterPage, getPages } = await freshRegistry();
+    unregisterPage('#/nope');
+    expect(getPages()).toEqual([]);
+  });
+
   it('非 #/ 前缀的路由抛错（路由拼写错误尽早暴露）', async () => {
     const { registerPage } = await freshRegistry();
     expect(() => registerPage('/settings', FakePage)).toThrow(/shellbench:/);

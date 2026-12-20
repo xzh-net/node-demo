@@ -24,6 +24,14 @@ export function registerPage(route: string, component: ComponentType): void {
   pages.set(route, { route, component });
 }
 
+/**
+ * 注销页面——供 HMR：热更新前调用，使更新后的模块能重新注册同路由。
+ * 不存在的路由静默无效果（幂等）。
+ */
+export function unregisterPage(route: string): void {
+  pages.delete(route);
+}
+
 /** 已注册页面（按注册顺序）——App 据此做 keep-alive 全量挂载 + display 切换。 */
 export function getPages(): PageEntry[] {
   return [...pages.values()];
