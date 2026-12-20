@@ -111,8 +111,8 @@ export class TabRegistry {
     return this.tabs.length;
   }
 
-  /** 创建 web 标签；超限抛错（经 defineHandler 变成脱敏后的 IPC 错误）。 */
-  create(url: string): TabRecord {
+  /** 创建 web 标签；url 缺省 = 空白新标签页（D13：默认不预载示例站）。超限抛错。 */
+  create(url?: string): TabRecord {
     const limit = this.deps.maxTabs();
     if (this.tabs.filter(tab => tab.kind === 'web').length >= limit) {
       throw new Error(`标签数量已达上限（${limit} 个），请先关闭部分标签`);
@@ -121,12 +121,11 @@ export class TabRegistry {
     const tab: TabRecord = {
       id: `web-${this.webCounter}`,
       kind: 'web',
-      url,
-      title: url,
+      title: url ?? '新标签页',
       closeable: true,
-      loading: true,
       canGoBack: false,
       canGoForward: false,
+      ...(url !== undefined ? { url, loading: true } : {}),
     };
     this.tabs.push(tab);
     this.publish();

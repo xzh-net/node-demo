@@ -53,7 +53,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   appearance: { theme: 'system' },
   window: { closeBehavior: 'exit' },
   update: { autoCheck: true },
-  browser: { homepage: 'https://example.com/', maxTabs: 12 },
+  browser: { homepage: '', maxTabs: 12 }, // 空 = 空白新标签页（D13，不预载示例站）
   shortcuts: { newTab: 'Ctrl+T' },
 };
 
@@ -92,9 +92,10 @@ function asRecord(value: unknown): Record<string, unknown> {
     : {};
 }
 
-/** 首页地址净化：只认 http/https，非法一律回落。 */
+/** 首页地址净化：空串 = 空白新标签页（D13）；非空只认 http/https，非法一律回落。 */
 function asHomepage(input: unknown, fallback: string): string {
   if (typeof input !== 'string') return fallback;
+  if (input.trim() === '') return '';
   try {
     const url = new URL(input.trim());
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return fallback;

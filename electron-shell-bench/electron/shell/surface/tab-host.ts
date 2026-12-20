@@ -81,17 +81,25 @@ export class TabHost {
       } satisfies Partial<TabRecord>);
     };
 
+    // 空白页语义（D13）：about:blank = 无地址——地址栏保持空、标题保持「新标签页」
+    const isBlank = (url: string): boolean => url === 'about:blank' || url === '';
+    const displayUrl = (url: string): string | undefined => (isBlank(url) ? undefined : url);
+    const displayTitle = (title: string, url: string): string =>
+      title || (isBlank(url) ? '新标签页' : url);
+
     contents.on('did-navigate', () => {
-      patch({ url: contents.getURL(), loading: false });
+      patch({ url: displayUrl(contents.getURL()), loading: false });
     });
     contents.on('did-navigate-in-page', () => {
-      patch({ url: contents.getURL() });
+      patch({ url: displayUrl(contents.getURL()) });
     });
     contents.on('page-title-updated', (_event, title) => {
-      patch({ title: title || contents.getURL() });
+      patch({ title: displayTitle(title, contents.getURL()) });
     });
     contents.on('did-start-loading', () => patch({ loading: true }));
-    contents.on('did-stop-loading', () => patch({ loading: false, title: contents.getTitle() || contents.getURL() }));
+    contents.on('did-stop-loading', () =>
+      patch({ loading: false, title: displayTitle(contents.getTitle(), contents.getURL()) }),
+    );
     contents.on('did-fail-load', () => patch({ loading: false }));
 
     contents.setWindowOpenHandler(({ url }) => {
@@ -116,7 +124,9 @@ export class TabHost {
       if (this.views.get(registryId) === view) this.relayout();
     });
 
-    if (tab.url) void contents.loadURL(tab.url);
+    // 空白标签也显式载入 about:blank——否则 webContents 无文档，
+    // 输入事件（F12/按键）无人接收（实测 devtools 注入哑火）
+    void contents.loadURL(tab.url ?? 'about:blank');
     return view;
   }
 

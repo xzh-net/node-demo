@@ -67,6 +67,10 @@ describe('sanitizeSettings（信任边界）', () => {
     );
   });
 
+  it('homepage 空串保留 = 空白新标签页（D13）', () => {
+    expect(sanitizeSettings({ browser: { homepage: '' } }).browser.homepage).toBe('');
+  });
+
   it('maxTabs 夹紧到 [1, 30]', () => {
     expect(sanitizeSettings({ browser: { maxTabs: 999 } }).browser.maxTabs).toBe(30);
     expect(sanitizeSettings({ browser: { maxTabs: 0 } }).browser.maxTabs).toBe(1);

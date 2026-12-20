@@ -261,7 +261,7 @@ export default function App() {
               className="h-full"
               style={{ display: tab.id === activeId ? 'block' : 'none' }}
             >
-              <TerminalView tabId={tab.id} />
+              <TerminalView tabId={tab.id} active={tab.id === activeId} />
             </div>
           ))}
         </ErrorBoundary>

@@ -57,10 +57,14 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
     }
 
     const rawUrl = payload.url !== undefined ? nonEmptyStr(payload.url, '标签地址') : undefined;
-    const url = normalizeAddress(rawUrl ?? deps.getSettings().browser.homepage);
-    if (!url) throw new Error('标签地址无效');
+    // D13：显式地址无效 → 抛错；未指定地址且 homepage 为空 → 空白新标签页（不预载示例站）
+    const url =
+      rawUrl !== undefined
+        ? normalizeAddress(rawUrl)
+        : normalizeAddress(deps.getSettings().browser.homepage);
+    if (rawUrl !== undefined && !url) throw new Error('标签地址无效');
 
-    const tab = registry.create(url);
+    const tab = registry.create(url ?? undefined);
     deps.getHost()?.ensureView(tab);
     registry.activate(tab.id);
     syncHost();

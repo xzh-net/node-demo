@@ -126,10 +126,16 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     // web 标签 = 浏览器界面（D12：地址栏行回归，仅 web 标签显示）
     await expect(window.getByLabel('地址栏')).toBeVisible();
     await expect(window.getByLabel('刷新')).toBeVisible();
+    // 胶囊搜索栏样式（参照目标 UI）：占位文案 + 输入框外层圆角 full
+    await expect(window.getByLabel('地址栏')).toHaveAttribute('placeholder', '搜索或输入网址…');
+    await expect(window.getByLabel('地址栏').locator('..')).toHaveCSS('border-radius', '9999px');
     const afterOpen = (await invokeOn(window, 'tabs:get')) as unknown as TabsSnapshot;
     expect(afterOpen.tabs).toHaveLength(3); // 2 feature + 1 web
     const webTab = afterOpen.tabs.find(tab => tab.kind === 'web');
-    expect(webTab?.url).toContain('example.com');
+    // D13：默认不再预载示例站——空白新标签页，地址栏为空
+    expect(webTab?.url).toBeUndefined();
+    expect(webTab?.title).toBe('新标签页');
+    await expect(window.getByLabel('地址栏')).toHaveValue('');
     expect(afterOpen.activeId).toBe(webTab?.id); // 新标签自动激活
 
     // 地址导航通道仍可用（地址栏 UI 已随 D11 移除）：直接走 browser:navigate 契约

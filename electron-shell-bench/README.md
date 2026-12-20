@@ -50,7 +50,7 @@ export ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-b
 npm install          # Electron 二进制经镜像下载（缓存键随镜像 URL 变化——安装与打包必须用同一镜像，否则缓存 MISS 重下）
 npm run dev          # 开发模式（Vite dev server + Electron 热重启）
 npm run build        # 类型检查 + 构建渲染端与主进程产物
-npm run test:unit    # vitest 单测（124 用例）
+npm run test:unit    # vitest 单测（125 用例）
 npm run test:e2e     # 构建后跑 Playwright e2e 冒烟（独立 userData，不碰真实配置）
 npm run package      # 打包 Windows NSIS 安装版 + 便携版（输出到 release/；先设上方镜像）
 npm run lint         # ESLint（含壳边界守护规则）

@@ -3,7 +3,7 @@
 // 输入归一化在主进程 browser-nav.ts（唯一规则源）；本组件只负责采集与状态展示。
 // 视觉：地址输入用等宽字体（地址即代码），图标全部 lucide 线性图标。
 
-import { ArrowLeft, ArrowRight, Loader2, RotateCw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Globe, Loader2, RotateCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useShellStore } from './store.ts';
 
@@ -54,18 +54,22 @@ export function Navbar() {
         )}
       </button>
 
-      <input
-        type="text"
-        aria-label="地址栏"
-        spellCheck={false}
-        placeholder="输入地址或搜索…"
-        className="h-7 flex-1 rounded-md border border-slate-200 bg-mist px-3 font-mono text-xs text-graphite outline-none transition-all placeholder:font-sans placeholder:text-slate-400 focus:border-signal-500 focus:ring-2 focus:ring-signal-500/15 dark:border-white/10 dark:bg-graphite-900 dark:text-slate-200 dark:placeholder:text-slate-500"
-        value={input}
-        onChange={event => setInput(event.target.value)}
-        onKeyDown={event => {
-          if (event.key === 'Enter') submit();
-        }}
-      />
+      {/* 胶囊搜索栏（参照目标 UI）：框内地球图标 + sans 占位，圆角 full */}
+      <div className="mx-2 flex h-8 min-w-0 flex-1 items-center gap-2 rounded-full border border-slate-200 bg-mist px-3 transition-all focus-within:border-slate-300 focus-within:ring-2 focus-within:ring-signal-500/15 dark:border-white/10 dark:bg-graphite-900 dark:focus-within:border-white/20">
+        <Globe size={14} className="shrink-0 text-slate-400 dark:text-slate-500" aria-hidden="true" />
+        <input
+          type="text"
+          aria-label="地址栏"
+          spellCheck={false}
+          placeholder="搜索或输入网址…"
+          className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-graphite outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
+          value={input}
+          onChange={event => setInput(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === 'Enter') submit();
+          }}
+        />
+      </div>
     </div>
   );
 }
