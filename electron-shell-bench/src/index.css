@@ -20,6 +20,13 @@
   }
 }
 
+/* xterm v6：主题背景不写进 .xterm-viewport（恒为 CSS 默认黑，会盖住底色）——
+   透明化后终端底色统一由 TerminalView 容器按主题提供（bg-graphite / bg-mist）；
+   WebGL 渲染路径下 canvas 直接画主题色覆盖此层，同样正确 */
+.xterm .xterm-viewport {
+  background-color: transparent;
+}
+
 /* 覆盖层入场动画尊重系统"减弱动效"设置（0.01ms = 视觉瞬时、状态语义不变） */
 @media (prefers-reduced-motion: reduce) {
   .animate-scale-in {

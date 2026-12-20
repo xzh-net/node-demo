@@ -73,17 +73,19 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
   }
 }
 
-function renderPage(route: string): ReactNode {
+function renderPage(route: string, pagesVisible: boolean): ReactNode {
   // keep-alive：所有已注册 feature 页常驻挂载、只切显示（display:none）——
   // 切换不再卸载重挂 → 无重新 fetch、无"读取中"闪现（缺陷2b，VS Code 式顺滑）。
   // 页面清单来自注册表（page-registry.ts），壳框架不写死任何页面分支。
+  // pagesVisible=false（激活终端标签时）：同步 A 只在 feature 激活时改 hash，
+  // 终端激活后 route 仍指向上一个 feature 页——不让位则两页上下堆叠、终端被挤到内容区底部。
   return (
     <>
       {getPages().map(({ route: pageRoute, component: Page }) => (
         <div
           key={pageRoute}
           className="h-full"
-          style={{ display: route === pageRoute ? 'block' : 'none' }}
+          style={{ display: pagesVisible && route === pageRoute ? 'block' : 'none' }}
         >
           <Page />
         </div>
@@ -256,7 +258,7 @@ export default function App() {
           {/* 内容区：feature 页在此渲染；激活 web 标签时 WebContentsView 覆盖此区域（已让出竖栏宽度） */}
           <main className="min-h-0 flex-1 overflow-auto bg-mist dark:bg-graphite-900">
             <ErrorBoundary>
-          {renderPage(route)}
+          {renderPage(route, activeTab?.kind !== 'terminal')}
           {terminalTabs.map(tab => (
             <div
               key={tab.id}

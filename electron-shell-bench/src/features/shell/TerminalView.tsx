@@ -4,20 +4,30 @@
 // 聚焦与渲染（修复"打开终端不好用"）：激活即 focus（打开与切回标签都直接可打字）；
 // 数据写入完成即 refresh 强制绘制——后台/未聚焦窗口的 rAF 节流会拖延 DOM 渲染行
 // （实测空白数秒，点击后才刷出）。
-// 主题色取 tailwind token（xterm 需 hex 值，从 config 单一来源读，不散落硬编码）。
+// 配色按主题适配（D15）：palette 见 terminal-theme.ts（token 单一来源），
+// keep-alive 实例随 settings 主题热切换 options.theme（viewport 背景即时跟随）。
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import tailwindConfig from '../../../tailwind.config.ts';
-
-const colors = (tailwindConfig.theme?.extend?.colors ?? {}) as Record<string, unknown>;
-const graphite = (colors.graphite as { DEFAULT: string }).DEFAULT;
+import { useSettingsStore } from '../settings/store.ts';
+import { resolveDark, terminalPalette } from './terminal-theme.ts';
 
 export function TerminalView({ tabId, active }: { tabId: string; active: boolean }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
+
+  const theme = useSettingsStore(state => state.settings?.appearance.theme);
+  // 深色语义与 App 的 html class 一致：只随 theme 值重算，system 不即时跟进（全 app 同语义）
+  const dark = useMemo(
+    () => resolveDark(theme, window.matchMedia('(prefers-color-scheme: dark)').matches),
+    [theme],
+  );
+  const palette = useMemo(() => terminalPalette(dark), [dark]);
+  // 创建期取当前主题：effect 晚于绘制一帧，直接读 ref 免浅色首帧黑底闪现
+  const darkRef = useRef(dark);
+  darkRef.current = dark;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -29,7 +39,7 @@ export function TerminalView({ tabId, active }: { tabId: string; active: boolean
       cursorBlink: true,
       // rows 镜像屏文本（e2e 可断言 + 屏幕阅读器可用；DOM 渲染不受影响）
       screenReaderMode: true,
-      theme: { background: graphite, foreground: '#E2E8F0' },
+      theme: terminalPalette(darkRef.current).xterm,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -98,6 +108,12 @@ export function TerminalView({ tabId, active }: { tabId: string; active: boolean
     };
   }, [tabId]);
 
+  // 主题热切换：keep-alive 实例不重建，直接换 options.theme
+  // （xterm 经 onChangeColors 把背景写进 .xterm-viewport，即时跟随）
+  useEffect(() => {
+    if (termRef.current) termRef.current.options.theme = palette.xterm;
+  }, [palette]);
+
   // 激活即聚焦（打开新标签与切回标签都覆盖）：直接可打字 + 触发首帧渲染
   useEffect(() => {
     if (active) termRef.current?.focus();
@@ -107,7 +123,7 @@ export function TerminalView({ tabId, active }: { tabId: string; active: boolean
     <div
       ref={containerRef}
       data-testid={`terminal-${tabId}`}
-      className="h-full w-full bg-graphite p-1"
+      className={`h-full w-full p-1 ${palette.containerClass}`}
     />
   );
 }

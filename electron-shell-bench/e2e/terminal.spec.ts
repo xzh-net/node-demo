@@ -8,6 +8,116 @@ import { join } from 'node:path';
 import { expect, test, _electron as electron } from '@playwright/test';
 import { waitForMainWindow } from './helpers.ts';
 
+// 主题适配回归（D15）：settings:update 切主题 → 容器底色类与 xterm viewport 背景同步切换。
+// viewport 背景由 xterm 的 onChangeColors 写入 style（源码实证），computed 值可直接断言。
+test('终端背景随主题切换：容器类与 xterm viewport 背景同步', async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'shellbench-termtheme-'));
+  const app = await electron.launch({
+    args: ['.'],
+    env: { ...process.env, SHELLBENCH_USER_DATA_DIR: userData },
+  });
+
+  try {
+    const window = await waitForMainWindow(app);
+    const rail = window.locator('nav[data-testid="rail"]');
+    await rail.getByRole('button', { name: '终端' }).click();
+    await expect(window.locator('.xterm')).toBeVisible();
+
+    const read = (): Promise<{ container: string; viewportBg: string | null }> =>
+      window.evaluate(() => ({
+        container: document.querySelector('[data-testid^="terminal-"]')?.className ?? '',
+        viewportBg: document.querySelector('.xterm-viewport')
+          ? getComputedStyle(document.querySelector('.xterm-viewport') as Element).backgroundColor
+          : null,
+      }));
+    const setTheme = (value: string): Promise<unknown> =>
+      window.evaluate(
+        theme =>
+          (
+            window as unknown as {
+              shellbench: { invoke(channel: string, patch: unknown): Promise<unknown> };
+            }
+          ).shellbench.invoke('settings:update', { appearance: { theme } }),
+        value,
+      );
+
+    // 深色：容器 bg-graphite（#1E2A38），viewport 透明让容器底色透出（xterm v6 不写主题底）
+    await setTheme('dark');
+    await expect.poll(async () => (await read()).container).toContain('bg-graphite');
+    await expect.poll(async () => (await read()).viewportBg).toBe('rgba(0, 0, 0, 0)');
+
+    // 浅色：容器 bg-mist（#F4F6F9），viewport 依旧透明
+    await setTheme('light');
+    await expect.poll(async () => (await read()).container).toContain('bg-mist');
+    await expect.poll(async () => (await read()).viewportBg).toBe('rgba(0, 0, 0, 0)');
+  } finally {
+    await app.close();
+  }
+});
+
+// 布局回归（用户报告：点终端后 feature 页没让位，终端被挤到内容区最底部）：
+// 激活终端标签 = 内容区归终端独占——上一个 feature 页必须隐藏，main 不得出现纵向堆叠。
+test('终端激活时内容区只显示终端：feature 页让位、终端贴顶、无堆叠', async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'shellbench-termlayout-'));
+  const app = await electron.launch({
+    args: ['.'],
+    env: { ...process.env, SHELLBENCH_USER_DATA_DIR: userData },
+  });
+
+  try {
+    const window = await waitForMainWindow(app);
+    const rail = window.locator('nav[data-testid="rail"]');
+
+    await rail.getByRole('button', { name: '终端' }).click();
+    await expect(window.locator('[data-testid^="terminal-"]')).toBeVisible();
+
+    const layout = await window.evaluate(() => {
+      const main = document.querySelector('main');
+      if (!main) return null;
+      const mr = main.getBoundingClientRect();
+      const term = document.querySelector('[data-testid^="terminal-"]');
+      const tr = term?.getBoundingClientRect();
+      return {
+        // 无堆叠：内容区不应有超出一屏的纵向溢出（feature 页 + 终端上下叠放 = 滚动条出现）
+        noStack: main.scrollHeight <= main.clientHeight + 1,
+        // 终端贴顶：整块落在内容区可视矩形内（被挤到下面时 top 会低于内容区顶部）
+        termInViewport:
+          !!tr && tr.top >= mr.top - 1 && tr.bottom <= mr.bottom + 1 && tr.height > 0,
+        // 兄弟节点显隐：非终端的 page wrapper 必须 display:none
+        pageWrappers: Array.from(main.children)
+          .filter(el => !el.querySelector('[data-testid^="terminal-"]'))
+          .map(el => getComputedStyle(el).display),
+      };
+    });
+    expect(layout).not.toBeNull();
+    expect(layout?.pageWrappers.length).toBeGreaterThan(0);
+    expect(layout?.pageWrappers.every(d => d === 'none')).toBe(true); // 所有 feature 页让位
+    expect(layout?.noStack).toBe(true);
+    expect(layout?.termInViewport).toBe(true);
+
+    // 回归：切回工作台标签，feature 页恢复显示（修复不破坏正常切换）
+    await window.getByRole('tab').filter({ hasText: '工作台' }).click();
+    const back = await window.evaluate(() => {
+      const main = document.querySelector('main');
+      if (!main) return null;
+      const kids = Array.from(main.children);
+      const term = kids.find(el => el.querySelector('[data-testid^="terminal-"]'));
+      return {
+        pageDisplays: kids
+          .filter(el => !el.querySelector('[data-testid^="terminal-"]'))
+          .map(el => getComputedStyle(el).display),
+        termDisplay: term ? getComputedStyle(term).display : null,
+        noStack: main.scrollHeight <= main.clientHeight + 1,
+      };
+    });
+    expect(back?.pageDisplays).toContain('block'); // 工作台恢复显示
+    expect(back?.termDisplay).toBe('none'); // 终端隐藏
+    expect(back?.noStack).toBe(true);
+  } finally {
+    await app.close();
+  }
+});
+
 test('终端：竖栏开新标签、xterm 收到 shell 输出、可多开可关闭', async () => {
   const userData = await mkdtemp(join(tmpdir(), 'shellbench-term-'));
   const app = await electron.launch({
