@@ -76,8 +76,9 @@ export const SHELL_SECTIONS: ReadonlyArray<{ id: SettingsSectionId; label: strin
   { id: 'about', label: '关于' },
 ];
 
-/** 固定 chrome 行高与两行总高（标题栏/标签栏；地址栏已随 D11 整条移除）——
- *  渲染端行高与主进程 WebContentsView 的 y 偏移都以它为准（单位 px）。 */
+/** 固定 chrome 行高与两行总高（标题栏/标签栏）——
+ *  渲染端行高与主进程 WebContentsView 的 y 偏移都以它为准（单位 px）；
+ *  web 标签激活时地址栏行另加一行（top = 本值 + ROW_HEIGHT，见 tab-host，D12）。 */
 export const ROW_HEIGHT = 36;
 export const CHROME_HEIGHT = ROW_HEIGHT * 2;
 

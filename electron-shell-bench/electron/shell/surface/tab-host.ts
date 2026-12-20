@@ -1,12 +1,13 @@
 // WebContentsView 托管（决议 D1：只有 web 标签拥有视图）。
 // - 视图无 preload、无 bridge——外部站点拿不到任何 IPC 能力
-// - 布局：视图铺在固定 chrome（标题栏+标签栏）之下、左竖栏（RAIL_WIDTH）之右，
-//   窗口 resize 时重排（几何规则抽 computeViewBounds 纯函数，见 view-bounds.ts）
+// - 布局：视图铺在固定 chrome（标题栏+标签栏；web 标签激活时 +地址栏行，D12）之下、
+//   左竖栏（RAIL_WIDTH）之右，窗口 resize 时重排（几何规则抽 computeViewBounds 纯函数）
 // - 导航/标题/加载态事件回灌注册表（经 onNavState → registry.update → 推送）
 // - 打开新窗口/新标签一律走 safe-open 白名单
 
 import { app, BrowserWindow, WebContentsView, type WebContents } from 'electron';
 import type { TabRecord, TabsSnapshot } from '../../../shared/tab.ts';
+import { ROW_HEIGHT } from '../../../shared/settings.ts';
 import { isDevtoolsUndocked } from '../devtools.ts';
 import { logWarn } from '../logging.ts';
 import { openExternalSafely } from '../safe-open.ts';
@@ -15,7 +16,7 @@ import { computeViewBounds } from './view-bounds.ts';
 
 export interface TabHostDeps {
   window: BrowserWindow;
-  /** 固定 chrome 总高度（标题栏 + 标签栏；地址栏已随 D11 移除） */
+  /** 固定 chrome 总高度（标题栏 + 标签栏；地址栏行按激活标签类型另加，D12） */
   chromeHeight: number;
   /** 左侧竖栏宽度（渲染端 Rail 同源常量 RAIL_WIDTH——视图必须让出左侧，否则盖住竖栏） */
   railWidth: number;
@@ -36,18 +37,9 @@ function navigationState(contents: WebContents): { canGoBack: boolean; canGoForw
 export class TabHost {
   private readonly views = new Map<string, WebContentsView>();
   private readonly deps: TabHostDeps;
-  /** 内容专注模式（D10/D11）：隐藏竖栏时左 inset 收缩（渲染端发起） */
-  private focusMode = false;
 
   constructor(deps: TabHostDeps) {
     this.deps = deps;
-  }
-
-  /** 内容专注模式切换：全部视图按收缩后的 inset 重排（幂等）。 */
-  setFocusMode(focus: boolean): void {
-    if (this.focusMode === focus) return;
-    this.focusMode = focus;
-    this.relayout();
   }
 
   /** 按注册表快照同步视图：激活标签是 web → 显示、置顶并聚焦（浏览器惯例）；
@@ -205,8 +197,11 @@ export class TabHost {
       return;
     }
     const [width, height] = this.deps.window.getContentSize();
-    // 内容专注（D11）：竖栏隐藏 → 左让位清零（地址栏已移除，顶让位恒为 chrome 高）
-    const left = this.focusMode ? 0 : this.deps.railWidth;
-    view.setBounds(computeViewBounds([width, height], this.deps.chromeHeight, left));
+    // 地址栏行仅 web 标签激活时计入（D12）：top = 两行 chrome + ROW_HEIGHT；左让位恒为竖栏
+    const top =
+      this.deps.registry.active()?.kind === 'web'
+        ? this.deps.chromeHeight + ROW_HEIGHT
+        : this.deps.chromeHeight;
+    view.setBounds(computeViewBounds([width, height], top, this.deps.railWidth));
   }
 }

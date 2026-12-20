@@ -19,13 +19,21 @@ export function Rail({ route }: { route: string }) {
   const tabs = useShellStore(state => state.tabs);
   const activeId = useShellStore(state => state.activeId);
   const openFeature = useShellStore(state => state.openFeature);
+  const openTab = useShellStore(state => state.openTab);
   const activeTab = tabs.find(tab => tab.id === activeId) ?? null;
 
   const activate = (item: RailItem): void => {
-    if (!item.route) return; // 占位项：待业务接入（rail-items.ts）
-    // 走 openFeature（D10）：设置标签被关闭过也能按种子重建；
-    // 内部置 hash + 激活（hash 相同不触发 hashchange，激活必须显式）
-    void openFeature(item.route);
+    if (item.route) {
+      // 走 openFeature（D10）：设置标签被关闭过也能按种子重建；
+      // 内部置 hash + 激活（hash 相同不触发 hashchange，激活必须显式）
+      void openFeature(item.route);
+      return;
+    }
+    if (item.action === 'new-web-tab') {
+      void openTab(); // D12：网页 = 每次点击开新标签（默认 homepage）
+      return;
+    }
+    // 占位项（终端等）：待业务接入（rail-items.ts）
   };
 
   const renderItem = (item: RailItem) => {
@@ -44,7 +52,7 @@ export function Rail({ route }: { route: string }) {
         type="button"
         aria-label={item.label}
         aria-pressed={active}
-        title={item.route ? item.label : `${item.label}（占位，待业务接入）`}
+        title={item.route || item.action ? item.label : `${item.label}（占位，待业务接入）`}
         className={`${ITEM_BASE} ${active ? ITEM_ACTIVE : ITEM_IDLE}`}
         onClick={() => activate(item)}
       >

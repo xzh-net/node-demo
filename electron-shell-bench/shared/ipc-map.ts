@@ -60,11 +60,8 @@ export interface IpcMap {
   // false = 按当前标签恢复（sync 语义）
   'surface:set-occluded': { args: [occluded: boolean]; result: { ok: true } };
 
-  // 内容专注模式（D10/D11）：true = 隐藏竖栏，主进程按收缩后的 x inset 重排视图
-  'surface:set-focus-mode': { args: [focus: boolean]; result: { ok: true } };
-
-  // 地址/导航通道（地址栏 UI 已随 D11 整条移除，通道与 handler 保留为契约接缝：
-  // tabs:open 的 url 路径与未来"打开网址"类命令仍走 browser:navigate 归一化）
+  // 地址/导航通道（D12：地址栏行回归、仅 web 标签显示——Navbar 消费 navigate/back/forward/reload；
+  // tabs:open 的 url 路径同样经 browser-nav 归一化）
   'browser:navigate': { args: [request: { url: string }]; result: { ok: true; tabId: string } };
   'browser:back': { args: []; result: { ok: boolean } };
   'browser:forward': { args: []; result: { ok: boolean } };

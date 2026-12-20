@@ -49,7 +49,7 @@ test('左竖栏：60px 宽、工作台/设置可点导航、设置钉底', async
 
     // 状态镜像（评审修复）：切到 web 标签后 hash 不变，但竖栏不得残留 feature 高亮——
     // 激活态以主进程 activeId 为准（TabBar 同则），否则竖栏谎称"当前就在这页"
-    await window.getByTestId('tab-bar').getByLabel('新建标签页').click();
+    await window.locator('nav[data-testid="rail"]').getByRole('button', { name: '网页' }).click();
     await expect(rail.getByRole('button', { name: '工作台' })).toHaveAttribute('aria-pressed', 'false');
     await expect(rail.getByRole('button', { name: '设置' })).toHaveAttribute('aria-pressed', 'false');
   } finally {

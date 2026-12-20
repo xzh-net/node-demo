@@ -1,6 +1,7 @@
 // 竖栏配置——占位数据与骨架分离（方案 A 核心约定）：
 // 后续业务扩展只改这份数据（或换成 page-registry 派生），Rail 组件不动。
-// route 缺省 = 占位项：外观与真项一致，点击 no-op（title 提示），等业务接入。
+// route = feature 页导航；action = 直接动作（D12：网页每次点击开新标签）；
+// 两者都缺 = 占位项（title 提示，点击 no-op，等业务接入）。
 // 有 route 的项必须与 electron/index.ts 的 featureTabs 成对（开发规范 §10 第 4 步）。
 
 import type { LucideIcon } from 'lucide-react';
@@ -10,14 +11,16 @@ export interface RailItem {
   id: string;
   label: string;
   icon: LucideIcon;
-  /** feature 页 hash 路由（须与 featureTabs/page-registry 成对登记）；缺省 = 占位 */
+  /** feature 页 hash 路由（须与 featureTabs/page-registry 成对登记） */
   route?: string;
+  /** 直接动作（D12） */
+  action?: 'new-web-tab';
 }
 
 /** 竖栏主体项（自上而下） */
 export const RAIL_ITEMS: readonly RailItem[] = [
   { id: 'home', label: '工作台', icon: House, route: '#/' },
-  { id: 'web', label: '网页', icon: Globe },
+  { id: 'web', label: '网页', icon: Globe, action: 'new-web-tab' },
   { id: 'terminal', label: '终端', icon: Terminal },
 ];
 

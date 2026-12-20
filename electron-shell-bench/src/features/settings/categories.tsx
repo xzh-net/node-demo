@@ -352,7 +352,7 @@ export function ApplicationCategory({ settings, update }: CategoryProps) {
       <Section title="浏览器">
         <TextControl
           label="新标签页地址"
-          hint="点击标签栏 + 时打开的地址，仅支持 http/https"
+          hint="网页按钮 / 新建标签命令打开新标签时的地址，仅支持 http/https"
           value={settings.browser.homepage}
           onCommit={homepage => void update({ browser: { homepage } })}
         />

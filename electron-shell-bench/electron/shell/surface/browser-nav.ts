@@ -1,5 +1,5 @@
-// 地址输入归一化（纯函数，单测覆盖）：地址栏 UI 已随 D11 移除，
-// 本规则源仍服务 browser:navigate 通道与 tabs:open 的 url 路径（契约接缝）：
+// 地址输入归一化（纯函数，单测覆盖）：服务地址栏行（D12，仅 web 标签显示的
+// Navbar 输入）与 tabs:open 的 url 路径：
 // - 带 http/https scheme → 原样规范化
 // - 其它 scheme（file:、javascript: 等）→ 拒绝（null）
 // - 裸域名 → 补 https；本地地址（localhost/内网 IP）→ 补 http（测试台常见场景）

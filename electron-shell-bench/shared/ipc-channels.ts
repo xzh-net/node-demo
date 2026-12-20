@@ -9,7 +9,7 @@ export const CHANNELS = {
   window: ['window:minimize', 'window:maximize', 'window:close', 'window:is-maximized'],
   menu: ['menu:list', 'menu:popup'],
   tabs: ['tabs:get', 'tabs:open', 'tabs:close', 'tabs:activate'],
-  surface: ['surface:set-occluded', 'surface:set-focus-mode'],
+  surface: ['surface:set-occluded'],
   browser: ['browser:navigate', 'browser:back', 'browser:forward', 'browser:reload'],
   update: ['update:check', 'update:status', 'update:quit-and-install'],
 } as const;

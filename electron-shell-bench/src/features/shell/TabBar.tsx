@@ -3,7 +3,7 @@
 // 激活态永远以主进程快照（activeId）为准，不在本地猜。
 // 视觉：激活标签 = 白面 + 信号青顶栏（标签条的经典语义），未激活 = 透明浮起。
 
-import { ArrowLeft, Maximize2, Minimize2, Plus, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import type { TabRecord } from '../../../shared/tab.ts';
 import { useShellStore } from './store.ts';
 
@@ -23,19 +23,11 @@ function Favicon({ tab }: { tab: TabRecord }) {
   );
 }
 
-export function TabBar({
-  focusMode,
-  onToggleFocus,
-}: {
-  focusMode: boolean;
-  onToggleFocus(): void;
-}) {
+export function TabBar() {
   const tabs = useShellStore(state => state.tabs);
   const activeId = useShellStore(state => state.activeId);
   const activateTab = useShellStore(state => state.activateTab);
   const closeTab = useShellStore(state => state.closeTab);
-  const openTab = useShellStore(state => state.openTab);
-  const openFeature = useShellStore(state => state.openFeature);
 
   const handleActivate = (tab: TabRecord): void => {
     if (tab.kind === 'feature') {
@@ -99,43 +91,6 @@ export function TabBar({
           </div>
         );
       })}
-
-      <button
-        type="button"
-        aria-label="新建标签页"
-        className="mb-0.5 flex h-6 w-7 shrink-0 items-center justify-center rounded text-slate-500 transition-colors hover:bg-white hover:text-signal-600 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-signal-400"
-        onClick={() => handleError(() => openTab())}
-      >
-        <Plus size={14} strokeWidth={2.5} aria-hidden="true" />
-      </button>
-
-      {/* 右侧控制组（D10/D11）：⤢ 内容专注（隐藏竖栏，标签栏保留放还原钮）+ ← 返回工作台 */}
-      <div className="ml-auto flex shrink-0 items-center gap-1">
-        <button
-          type="button"
-          aria-label={focusMode ? '退出内容专注' : '内容专注'}
-          aria-pressed={focusMode}
-          title={focusMode ? '退出内容专注' : '内容专注'}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-slate-500 transition-colors hover:bg-white hover:text-graphite dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-500/40"
-          onClick={onToggleFocus}
-        >
-          {focusMode ? (
-            <Minimize2 size={13} strokeWidth={2} aria-hidden="true" />
-          ) : (
-            <Maximize2 size={13} strokeWidth={2} aria-hidden="true" />
-          )}
-        </button>
-        <button
-          type="button"
-          aria-label="返回工作台"
-          title="返回工作台"
-          className="flex h-6 shrink-0 items-center gap-1 rounded px-1.5 text-slate-500 transition-colors hover:bg-white hover:text-graphite dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-500/40"
-          onClick={() => void openFeature('#/')}
-        >
-          <ArrowLeft size={13} strokeWidth={2} aria-hidden="true" />
-          <span className="text-[11px]">工作台</span>
-        </button>
-      </div>
     </div>
   );
 }

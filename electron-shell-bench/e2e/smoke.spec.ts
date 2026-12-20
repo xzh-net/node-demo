@@ -100,12 +100,16 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     // 此前已点过「设置」标签 → activeId 为 settings（同步机制行为正确）
     expect(initialSnapshot.activeId).toBe('settings');
 
-    // 工作台页无按钮（首页只剩时钟）→ 改走标签栏 + 新建 → tabs:open → 默认 homepage
+    // 工作台页无按钮 → 竖栏「网页」每次点击开新标签（D12：+ 按钮已移除）
     // 标签栏 = chrome 底色（当前深色阶段应与标题栏同为 graphite-800，与雾底内容形成色阶分隔）
     await expect(window.getByTestId('tab-bar')).toHaveCSS(
       'background-color',
       'rgb(27, 38, 52)',
     );
+    // 右侧控件按裁定移除（D12）：⤢ 内容专注、← 返回工作台、+ 新建全部归零
+    await expect(window.getByRole('button', { name: '内容专注' })).toHaveCount(0);
+    await expect(window.getByRole('button', { name: '返回工作台' })).toHaveCount(0);
+    await expect(window.getByLabel('新建标签页')).toHaveCount(0);
     // 浮 chip 间隔（参照目标 UI）：标签底边与标签栏底边留 ≥3px 空隙，不贴底合并
     const stripBox = await window.getByTestId('tab-bar').boundingBox();
     const activeTabBox = await window
@@ -118,8 +122,10 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
         : -1;
     expect(bottomGap).toBeGreaterThanOrEqual(3);
     await window.getByRole('tab').getByText('工作台', { exact: true }).click();
-    await window.getByLabel('新建标签页').click();
-    await expect(window.getByLabel('地址栏')).toHaveCount(0); // 地址栏已整条移除（D11）
+    await window.locator('nav[data-testid="rail"]').getByRole('button', { name: '网页' }).click();
+    // web 标签 = 浏览器界面（D12：地址栏行回归，仅 web 标签显示）
+    await expect(window.getByLabel('地址栏')).toBeVisible();
+    await expect(window.getByLabel('刷新')).toBeVisible();
     const afterOpen = (await invokeOn(window, 'tabs:get')) as unknown as TabsSnapshot;
     expect(afterOpen.tabs).toHaveLength(3); // 2 feature + 1 web
     const webTab = afterOpen.tabs.find(tab => tab.kind === 'web');
@@ -204,19 +210,14 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     await expect(window.getByText('V8', { exact: true })).toBeVisible();
     await expect(window.getByText('操作系统', { exact: true })).toBeVisible();
 
-    // ── D10/D11：地址栏整条移除 / ← 返回工作台 / ⤢ 内容专注（只藏竖栏）/ 设置标签可关可重开 ──
-    await expect(window.getByLabel('地址栏')).toHaveCount(0); // 地址栏已整条移除（D11，任何标签下都没有）
+    // ── D12：地址栏仅 web 标签显示（右侧 ⤢/← 与 + 已按裁定移除）──
+    await expect(window.getByLabel('地址栏')).toHaveCount(0); // 设置（feature）无地址栏
 
-    // ← 返回工作台：回 #/
-    await window.getByRole('button', { name: '返回工作台' }).click();
+    // 竖栏「工作台」→ 回 #/（feature 页仍无地址栏）
+    await window.locator('nav[data-testid="rail"]').getByRole('button', { name: '工作台' }).click();
     await expect.poll(() => new URL(window.url()).hash).toBe('#/');
     await expect(window.getByRole('tab').getByText('工作台', { exact: true })).toBeVisible();
-
-    // ⤢ 内容专注：隐藏竖栏（标签栏保留放还原钮），再点还原
-    await window.getByRole('button', { name: '内容专注' }).click();
-    await expect(window.locator('nav[data-testid="rail"]')).toHaveCount(0);
-    await window.getByRole('button', { name: '退出内容专注' }).click();
-    await expect(window.locator('nav[data-testid="rail"]')).toBeVisible();
+    await expect(window.getByLabel('地址栏')).toHaveCount(0);
 
     // 设置标签可关闭 → 回落工作台 → 竖栏「设置」经 ensureFeature 重开
     await window
@@ -228,7 +229,7 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     await window.locator('nav[data-testid="rail"]').getByRole('button', { name: '设置' }).click();
     await expect(window.getByRole('tab')).toHaveCount(2);
     await expect(window.getByRole('searchbox', { name: '搜索设置' })).toBeVisible();
-    await expect(window.getByLabel('地址栏')).toHaveCount(0); // 全局无地址栏
+    await expect(window.getByLabel('地址栏')).toHaveCount(0); // feature 页无地址栏
 
     // ── P1：窗口按钮（自绘 WindowControls，决议 D5）──
     await expect(window.getByTestId('window-controls').getByLabel('最小化')).toBeVisible();
@@ -260,8 +261,8 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     await expect.poll(devtoolsOpened).toBe(false);
     expect(await devtoolsState()).toEqual({ open: false, target: null });
 
-    // c) 开一个 web 标签（show 会聚焦该视图）
-    await window.getByLabel('新建标签页').click();
+    // c) 开一个 web 标签（竖栏「网页」按钮；show 会聚焦该视图）
+    await window.locator('nav[data-testid="rail"]').getByRole('button', { name: '网页' }).click();
     await expect
       .poll(async () => {
         const snapshot = (await invokeOn(window, 'tabs:get')) as unknown as TabsSnapshot;
@@ -314,8 +315,8 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     await window.keyboard.press('F12');
     await stateIs({ open: true, target: 'host' });
 
-    // 新目标（新建 web 标签）→ 接力继承
-    await window.getByLabel('新建标签页').click();
+    // 新目标（竖栏「网页」新建 web 标签）→ 接力继承
+    await window.locator('nav[data-testid="rail"]').getByRole('button', { name: '网页' }).click();
     await stateIs({ open: true, target: 'web' });
 
     // ★ 关闭"正被绑定"的 web 标签 → 接力必须回落宿主（评审缺陷：
