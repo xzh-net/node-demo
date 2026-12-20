@@ -57,7 +57,7 @@ export function TabBar({
 
   return (
     <div
-      className="flex h-full items-end gap-1 overflow-x-auto border-b border-slate-200/80 bg-mist px-2 pt-1.5 dark:border-white/10 dark:bg-graphite-900"
+      className="flex h-full items-end gap-1 overflow-x-auto border-b border-slate-200/80 bg-white px-2 pt-1.5 dark:border-white/10 dark:bg-graphite-800"
       data-testid="tab-bar"
     >
       {tabs.map(tab => {
@@ -71,7 +71,7 @@ export function TabBar({
             className={`group flex h-7 max-w-48 min-w-28 cursor-pointer items-center gap-1.5 rounded-t-md border border-b-0 px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-500/40 ${
               active
                 ? 'border-t-2 border-t-signal-500 border-slate-200 bg-white font-medium text-graphite shadow-card dark:border-white/10 dark:border-t-signal-500 dark:bg-graphite-800 dark:text-slate-100 dark:shadow-card-dark'
-                : 'border-transparent text-slate-500 hover:bg-white/70 hover:text-graphite dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-200'
+                : 'border-transparent text-slate-500 hover:bg-slate-50 hover:text-graphite dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-200'
             }`}
             onClick={() => handleActivate(tab)}
             onKeyDown={event => {

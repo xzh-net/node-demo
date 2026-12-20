@@ -101,6 +101,11 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     expect(initialSnapshot.activeId).toBe('settings');
 
     // 工作台页无按钮（首页只剩时钟）→ 改走标签栏 + 新建 → tabs:open → 默认 homepage
+    // 标签栏 = chrome 底色（当前深色阶段应与标题栏同为 graphite-800，与雾底内容形成色阶分隔）
+    await expect(window.getByTestId('tab-bar')).toHaveCSS(
+      'background-color',
+      'rgb(27, 38, 52)',
+    );
     await window.getByRole('tab').getByText('工作台', { exact: true }).click();
     await window.getByLabel('新建标签页').click();
     await expect(window.getByLabel('地址栏')).toHaveCount(0); // 地址栏已整条移除（D11）
@@ -159,6 +164,11 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     await expect
       .poll(() => window.evaluate(() => document.documentElement.classList.contains('dark')))
       .toBe(false);
+    // 浅色阶段：标签栏 = 白色 chrome（与雾底内容形成色阶分隔，地址栏移除后的边界优化）
+    await expect(window.getByTestId('tab-bar')).toHaveCSS(
+      'background-color',
+      'rgb(255, 255, 255)',
+    );
 
     // 布尔控件：切到「应用」分类，关闭自动检查更新（原「更新」分区已并入）
     await aside.getByRole('button', { name: '应用' }).click();
