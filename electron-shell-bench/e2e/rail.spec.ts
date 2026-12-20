@@ -28,6 +28,8 @@ test('左竖栏：60px 宽、欢迎/设置可点导航、设置钉底', async ()
     const settingsButton = rail.getByRole('button', { name: '设置' });
     await expect(settingsButton).toBeVisible();
     await expect(rail.getByRole('button').last()).toHaveAccessibleName(/设置/);
+    // 竖栏项清单（微调：去掉对话/文件占位项）——顺序敏感，配置变更同步改此断言
+    await expect(rail.getByRole('button')).toHaveText(['欢迎', '网页', '终端', '设置']);
 
     // 点「设置」→ hash + 设置页可见（语义同 TabBar：置 hash + 激活 feature 标签）
     await settingsButton.click();

@@ -4,7 +4,7 @@
 // 有 route 的项必须与 electron/index.ts 的 featureTabs 成对（开发规范 §10 第 4 步）。
 
 import type { LucideIcon } from 'lucide-react';
-import { FolderTree, Globe, House, MessageSquare, SlidersHorizontal, Terminal } from 'lucide-react';
+import { Globe, House, SlidersHorizontal, Terminal } from 'lucide-react';
 
 export interface RailItem {
   id: string;
@@ -17,10 +17,8 @@ export interface RailItem {
 /** 竖栏主体项（自上而下） */
 export const RAIL_ITEMS: readonly RailItem[] = [
   { id: 'home', label: '欢迎', icon: House, route: '#/' },
-  { id: 'chat', label: '对话', icon: MessageSquare },
   { id: 'web', label: '网页', icon: Globe },
   { id: 'terminal', label: '终端', icon: Terminal },
-  { id: 'files', label: '文件', icon: FolderTree },
 ];
 
 /** 钉底项（竖栏最下方，mt-auto 固定） */
