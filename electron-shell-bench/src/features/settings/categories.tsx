@@ -117,7 +117,7 @@ function ActionRow({
   );
 }
 
-// ── 外观（主题真实接线；强调色/缩放占位） ──
+// ── 外观（主题真实接线；调色板/强调色/语言/缩放/字体占位） ──
 
 const ACCENT_SWATCHES = [
   { id: 'signal', className: 'bg-signal-500' },
@@ -126,8 +126,51 @@ const ACCENT_SWATCHES = [
   { id: 'rose', className: 'bg-rose-500' },
 ] as const;
 
+/** 主题调色板色板（整机表面色，占位——用 token 类不散落色值） */
+const PALETTE_SWATCHES = [
+  { id: 'graphite', className: 'bg-graphite-900' },
+  { id: 'slate', className: 'bg-graphite-700' },
+  { id: 'mist', className: 'bg-mist border border-slate-200' },
+  { id: 'white', className: 'bg-white border border-slate-200' },
+] as const;
+
+/** 占位下拉（原生 select，本地状态不发 IPC）——界面字体等字段用 */
+function SelectField({
+  label,
+  hint,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  value: string;
+  options: readonly string[];
+  onChange(value: string): void;
+}) {
+  return (
+    <Row label={label} hint={hint}>
+      <select
+        aria-label={label}
+        className="h-8 w-56 rounded-md border border-slate-200 bg-white px-2.5 text-xs text-graphite outline-none transition-all focus:border-signal-500 focus:ring-2 focus:ring-signal-500/15 dark:border-white/10 dark:bg-graphite-900 dark:text-slate-200"
+        value={value}
+        onChange={event => onChange(event.target.value)}
+      >
+        {options.map(option => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+    </Row>
+  );
+}
+
 export function AppearanceCategory({ settings, update }: CategoryProps) {
+  const [palette, setPalette] = useState('graphite');
   const [accent, setAccent] = useState<string>('signal');
+  const [language, setLanguage] = useState('zh');
+  const [uiFont, setUiFont] = useState('系统默认');
   return (
     <>
       <Section>
@@ -142,6 +185,25 @@ export function AppearanceCategory({ settings, update }: CategoryProps) {
           ]}
           onChange={theme => void update({ appearance: { theme } })}
         />
+        <Row label="主题调色板" hint="整机表面配色，模式与强调色叠加其上（占位）">
+          <div className="flex gap-2">
+            {PALETTE_SWATCHES.map(swatch => (
+              <button
+                key={swatch.id}
+                type="button"
+                aria-label={`调色板 ${swatch.id}`}
+                aria-pressed={palette === swatch.id}
+                title="占位，待业务接入"
+                className={`h-6 w-8 rounded-md transition-all ${swatch.className} ${
+                  palette === swatch.id
+                    ? 'ring-2 ring-graphite ring-offset-2 ring-offset-white dark:ring-white dark:ring-offset-graphite-800'
+                    : ''
+                }`}
+                onClick={() => setPalette(swatch.id)}
+              />
+            ))}
+          </div>
+        </Row>
         <Row label="强调色" hint="重绘激活态、按钮与焦点环（占位）">
           <div className="flex gap-2">
             {ACCENT_SWATCHES.map(swatch => (
@@ -161,7 +223,25 @@ export function AppearanceCategory({ settings, update }: CategoryProps) {
             ))}
           </div>
         </Row>
+        <EnumControl
+          label="语言"
+          hint="界面显示语言（占位）"
+          value={language}
+          options={[
+            { value: 'zh', label: '中文' },
+            { value: 'ja', label: '日本語' },
+            { value: 'en', label: 'English' },
+          ]}
+          onChange={setLanguage}
+        />
         <Stepper label="界面缩放" hint="缩放整个界面（占位）" value={100} min={50} max={200} step={10} suffix="%" />
+        <SelectField
+          label="界面字体"
+          hint="界面显示字体，未设置时回退系统默认（占位）"
+          value={uiFont}
+          options={['系统默认', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI']}
+          onChange={setUiFont}
+        />
       </Section>
     </>
   );

@@ -150,6 +150,12 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     await window.getByRole('searchbox', { name: '搜索设置' }).fill('');
     await aside.getByRole('button', { name: '外观' }).click(); // 选中外观分类
 
+    // 外观分类字段齐全（对齐 maru：调色板/语言/界面字体为占位，语言 = 中/日/英）
+    await expect(window.getByText('主题调色板', { exact: true })).toBeVisible();
+    await expect(window.getByText('语言', { exact: true })).toBeVisible();
+    await expect(window.getByRole('button', { name: '日本語' })).toBeVisible();
+    await expect(window.getByText('界面字体', { exact: true })).toBeVisible();
+
     // 枚举控件：切回浅色（同时验证 settings:changed 回推与主题 class）
     await window.getByRole('button', { name: '浅色', exact: true }).click();
     await expect

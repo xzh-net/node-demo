@@ -13,8 +13,11 @@ export interface CatalogEntry {
 export const SETTINGS_CATALOG: readonly CatalogEntry[] = [
   // 外观
   { section: 'appearance', label: '主题', keywords: ['theme', '主题', '深色', '浅色', '外观', '颜色'] },
-  { section: 'appearance', label: '界面缩放', keywords: ['zoom', '缩放', '放大', '界面', 'dpi'] },
+  { section: 'appearance', label: '主题调色板', keywords: ['palette', '调色板', '表面色', '配色'] },
   { section: 'appearance', label: '强调色', keywords: ['accent', '强调色', '主题色', '高亮色'] },
+  { section: 'appearance', label: '语言', keywords: ['language', '语言', '中文', '日本語', 'english', 'i18n'] },
+  { section: 'appearance', label: '界面缩放', keywords: ['zoom', '缩放', '放大', '界面', 'dpi'] },
+  { section: 'appearance', label: '界面字体', keywords: ['font', '字体', 'ui字体', '界面'] },
   // 编辑器（占位字段）
   { section: 'editor', label: '编辑器字体', keywords: ['font', '字体', '编辑器', 'fontfamily'] },
   { section: 'editor', label: '编辑器字号', keywords: ['size', '字号', '编辑器', 'px'] },
