@@ -36,6 +36,7 @@ import { Updater, registerUpdateHandlers } from './updater.ts';
 import { applyContentSecurityPolicy, createMainWindow, registerWindowHandlers } from './window.ts';
 import { loadWindowState } from './window-state.ts';
 import { clearSession, loadSession, saveSessionSync } from './session-state.ts';
+import { HistoryStore } from './history.ts';
 
 export type { FeatureSeed } from './surface/tab-registry.ts';
 
@@ -115,9 +116,11 @@ export function createShell(config: ShellConfig): ShellHandle {
     syncTrayToSettings(payload.settings, trayHost);
   };
 
+  // ── 浏览历史（D20）：内存态 + history.json；关窗/退出同步冲刷（与会话同教训）──
+  const historyStore = new HistoryStore(app.getPath('userData'));
+
   // ── 会话持久化（D18/评审 Q5-Q8）：注册表变更 → 500ms 合并写；仅 restoreTabs=true 写 ──
-  let sessionTimer: NodeJS.Timeout | null = null;
-  // 会话落盘闸门（终审 Important#1）：首次用户动作或"开启恢复"后才放行——
+  let sessionTimer: NodeJS.Timeout | null = null;  // 会话落盘闸门（终审 Important#1）：首次用户动作或"开启恢复"后才放行——
   // 否则启动恢复期的自动导航补丁/关窗冲刷会把 maxTabs 截断后的会话回写覆盖原文件
   let sessionSaveArmed = false;
   const persistSessionNow = (): void => {
@@ -150,7 +153,10 @@ export function createShell(config: ShellConfig): ShellHandle {
     if (sessionTimer) clearTimeout(sessionTimer);
     sessionTimer = setTimeout(persistSessionNow, 500);
   };
-  app.on('before-quit', persistSessionNow); // 评审 Q6a：退出路径统一冲刷（与 close 双保险，幂等）
+  app.on('before-quit', () => {
+    persistSessionNow(); // 评审 Q6a：退出路径统一冲刷（与 close 双保险，幂等）
+    historyStore.flushSync(); // D20：历史同冲刷
+  });
 
   // ── 标签注册表（主进程权威状态）──
   // 推送经 coalesce 合并到微任务：导航/标题连发只推最后一份完整快照（设计 §5.6
@@ -203,6 +209,13 @@ export function createShell(config: ShellConfig): ShellHandle {
     const error = await shell.openPath(app.getPath('userData'));
     return error ? { ok: false as const, error } : { ok: true as const };
   });
+
+  // D20 浏览历史：最近列表（新标签面板 / 地址栏历史按钮 / ... 菜单共用）
+  defineHandler('history:list', ([limit]) => ({
+    entries: historyStore.list(
+      typeof limit === 'number' ? Math.min(Math.max(Math.trunc(limit), 1), 100) : 20,
+    ),
+  }));
 
   // F12（渲染端 keydown → 此通道）/ 菜单 Ctrl+Shift+I → 同一状态机（D17：全模式可用）。
   // 动态绑定：目标 = 当前激活页（web 标签 → 该视图；否则宿主）；
@@ -311,6 +324,7 @@ export function createShell(config: ShellConfig): ShellHandle {
     if (devUrl) applyContentSecurityPolicy(); // dev 走 http，CSP 由 onHeadersReceived 注入
 
     await store.load();
+    await historyStore.load(); // D20：浏览历史读盘（缺损 → 空）
     lastRestoreTabs = store.get().browser.restoreTabs; // Q6：校准首笔 commit 的比较基线
 
     // D18 会话恢复（评审 Q5/Q8）：仅 web URL；activeUrl 匹配才改激活（否则保持种子默认）。
@@ -374,6 +388,9 @@ export function createShell(config: ShellConfig): ShellHandle {
       backgroundColor: resolvedBg,
       // 界面缩放（D18）：bounds 让位量随 zoomFactor 缩放（评审 Q2，与宿主渲染层同源）
       zoom: () => store.get().appearance.zoom / 100,
+      // 浏览历史（D20）：导航记录 + 标题补写
+      onHistory: url => historyStore.record(url),
+      onHistoryTitle: (url, title) => historyStore.updateTitle(url, title),
     });
     tabHost = host;
     // 评审 Q5：恢复的激活 web 标签急切建视图（否则 sync/show 无视图早退 → 白屏）
@@ -386,6 +403,7 @@ export function createShell(config: ShellConfig): ShellHandle {
     mainWindow.on('close', event => {
       // 评审 Q6a：关窗即冲刷会话（与 window-state 同款时机；防抖尾巴不丢）
       persistSessionNow();
+      historyStore.flushSync(); // D20：历史同冲刷
       if (!quitting && isTrayActive() && store.get().window.closeBehavior === 'tray') {
         event.preventDefault(); // 关闭到托盘（tray 模式才激活，见 syncTrayToSettings）
         mainWindow?.hide();

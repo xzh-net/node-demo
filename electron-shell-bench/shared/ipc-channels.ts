@@ -12,6 +12,7 @@ export const CHANNELS = {
   surface: ['surface:set-occluded'],
   browser: ['browser:navigate', 'browser:back', 'browser:forward', 'browser:reload'],
   term: ['term:spawn', 'term:input', 'term:resize'],
+  history: ['history:list'],
   update: ['update:check', 'update:status', 'update:quit-and-install'],
 } as const;
 

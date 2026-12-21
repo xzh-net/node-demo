@@ -27,6 +27,10 @@ export interface TabHostDeps {
   backgroundColor(): string;
   /** 界面缩放因子（D18，settings.appearance.zoom/100 同源）——bounds 让位量随其缩放（评审 Q2） */
   zoom(): number;
+  /** 浏览历史记录（D20）：主框架导航成功 → 记录（http/https 白名单在 HistoryStore） */
+  onHistory?(url: string): void;
+  /** 标题就绪补写（首访 did-navigate 时常未定；未知 url 由 store 忽略） */
+  onHistoryTitle?(url: string, title: string): void;
 }
 
 function navigationState(contents: WebContents): { canGoBack: boolean; canGoForward: boolean } {
@@ -90,12 +94,14 @@ export class TabHost {
       title || (isBlank(url) ? '新标签页' : url);
 
     contents.on('did-navigate', () => {
+      this.deps.onHistory?.(contents.getURL()); // D20：主框架导航 → 记历史（白名单在 store）
       patch({ url: displayUrl(contents.getURL()), loading: false });
     });
     contents.on('did-navigate-in-page', () => {
       patch({ url: displayUrl(contents.getURL()) });
     });
     contents.on('page-title-updated', (_event, title) => {
+      this.deps.onHistoryTitle?.(contents.getURL(), title); // D20：标题就绪补写
       patch({ title: displayTitle(title, contents.getURL()) });
     });
     contents.on('did-start-loading', () => patch({ loading: true }));

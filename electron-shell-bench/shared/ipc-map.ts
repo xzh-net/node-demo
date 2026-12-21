@@ -3,6 +3,7 @@
 
 import type { AppSettings, SettingsPatch } from './settings.ts';
 import type { TabRecord, TabsSnapshot } from './tab.ts';
+import type { HistoryEntry } from './history.ts';
 import type { UpdateStatus } from './update.ts';
 
 export interface AppInfo {
@@ -71,6 +72,7 @@ export interface IpcMap {
   'browser:back': { args: []; result: { ok: boolean } };
   'browser:forward': { args: []; result: { ok: boolean } };
   'browser:reload': { args: []; result: { ok: true } };
+  'history:list': { args: [limit?: number]; result: { entries: HistoryEntry[] } };
 
   // 终端（D12）：node-pty 在主进程持有真实 shell，xterm 在渲染端呈现；
   // spawn 只在标签已存在时启动（渲染端先订阅 term:data 再 spawn，首屏输出不丢）
