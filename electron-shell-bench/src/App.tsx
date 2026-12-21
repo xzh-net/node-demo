@@ -145,6 +145,14 @@ export default function App() {
     }
   }, [theme]);
 
+  // ── 界面字体（D18）：settings.uiFont → 内联 --ui-font；空 = 移除回退 :root 默认栈 ──
+  const uiFont = useSettingsStore(state => state.settings?.appearance.uiFont);
+  useEffect(() => {
+    const root = document.documentElement;
+    if (uiFont) root.style.setProperty('--ui-font', `"${uiFont}", system-ui, sans-serif`);
+    else root.style.removeProperty('--ui-font');
+  }, [uiFont]);
+
   // ── 同步 A：主进程激活了 feature 标签 → 回写 hash（渲染对应页）──
   useEffect(() => {
     const active = tabs.find(tab => tab.id === activeId);

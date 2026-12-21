@@ -27,6 +27,13 @@
   background-color: transparent;
 }
 
+/* 界面字体（D18）：settings.appearance.uiFont 由渲染端写内联 --ui-font 覆盖；
+   空值（系统默认）移除内联后回退本栈——tailwind font-sans 经 var() 取值 */
+:root {
+  --ui-font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'PingFang SC',
+    'Microsoft YaHei UI', sans-serif;
+}
+
 /* 覆盖层入场动画尊重系统"减弱动效"设置（0.01ms = 视觉瞬时、状态语义不变） */
 @media (prefers-reduced-motion: reduce) {
   .animate-scale-in {

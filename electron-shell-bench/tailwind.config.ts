@@ -32,15 +32,8 @@ const config: Config = {
         readout: '#F59E0B',
       },
       fontFamily: {
-        sans: [
-          'Segoe UI Variable Text',
-          'Segoe UI',
-          'system-ui',
-          '-apple-system',
-          'PingFang SC',
-          'Microsoft YaHei UI',
-          'sans-serif',
-        ],
+        // 界面字体（D18）：唯一入口 = --ui-font（:root 默认栈，settings.uiFont 内联覆盖）
+        sans: ['var(--ui-font)'],
         mono: ['Cascadia Code', 'Consolas', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       boxShadow: {

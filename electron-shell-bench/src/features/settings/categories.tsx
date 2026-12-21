@@ -184,7 +184,6 @@ export function AppearanceCategory({ settings, update }: CategoryProps) {
   const [palette, setPalette] = useState('graphite');
   const [accent, setAccent] = useState<string>('signal');
   const [language, setLanguage] = useState('zh');
-  const [uiFont, setUiFont] = useState('系统默认');
   return (
     <>
       <Section>
@@ -260,10 +259,11 @@ export function AppearanceCategory({ settings, update }: CategoryProps) {
         />
         <SelectField
           label="界面字体"
-          hint="界面显示字体，未设置时回退系统默认（占位）"
-          value={uiFont}
+          hint="界面显示字体，未设置时回退系统默认"
+          // settings.uiFont 空串 = 系统默认（映射到下拉首项显示）
+          value={settings.appearance.uiFont === '' ? '系统默认' : settings.appearance.uiFont}
           options={['系统默认', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI']}
-          onChange={setUiFont}
+          onChange={value => update({ appearance: { uiFont: value === '系统默认' ? '' : value } })}
         />
       </Section>
     </>

@@ -85,3 +85,38 @@ test('数据文件夹：app:open-user-data 打开 userData 目录返回 ok', asy
     await app.close();
   }
 });
+
+test('界面字体：settings.uiFont → --ui-font 变量与 body 字体回退', async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'shellbench-uifont-'));
+  const app = await electron.launch({
+    args: ['.'],
+    env: { ...process.env, SHELLBENCH_USER_DATA_DIR: userData },
+  });
+
+  try {
+    const window = await waitForMainWindow(app);
+
+    // 设置字体 → 内联 --ui-font 覆盖 :root 默认栈，body 计算字体跟随
+    await invokeOn(window, 'settings:update', { appearance: { uiFont: 'Consolas' } });
+    await expect
+      .poll(() =>
+        window.evaluate(() => document.documentElement.style.getPropertyValue('--ui-font')),
+      )
+      .toContain('Consolas');
+    const withFont = await window.evaluate(() => getComputedStyle(document.body).fontFamily);
+    expect(withFont).toContain('Consolas');
+
+    // 清空 → 移除内联值，回退 :root 默认系统栈
+    await invokeOn(window, 'settings:update', { appearance: { uiFont: '' } });
+    await expect
+      .poll(() =>
+        window.evaluate(() => document.documentElement.style.getPropertyValue('--ui-font')),
+      )
+      .toBe('');
+    const fallback = await window.evaluate(() => getComputedStyle(document.body).fontFamily);
+    expect(fallback).not.toContain('Consolas');
+    expect(fallback).toContain('Segoe UI'); // 默认栈仍在
+  } finally {
+    await app.close();
+  }
+});
