@@ -147,6 +147,16 @@ test('调色板与强调色：settings → CSS 变量与 data 属性，色板按
     await window.getByRole('button', { name: '调色板 sand' }).click();
     await expect.poll(async () => (await readVars()).palette).toBe('sand');
 
+    // D19 新色板接线：点 vscode → --mist 变官方亮底；芯片双色拼接 style 真实存在
+    await window.getByRole('button', { name: '调色板 vscode' }).click();
+    await expect.poll(async () => (await readVars()).mist).toBe('#F3F3F3');
+    const chipStyle = await window.evaluate(
+      () => document.querySelector('[aria-label="调色板 vscode"]')?.getAttribute('style') ?? '',
+    );
+    // style 属性经浏览器序列化为 rgb() 形式（拼接两半 = #F3F3F3 / #1E1E1E）
+    expect(chipStyle).toContain('rgb(243, 243, 243)'); // 拼接浅半（mist）
+    expect(chipStyle).toContain('rgb(30, 30, 30)'); // 拼接深半（graphite900）
+
     // 复原默认（含主题）
     await invokeOn(window, 'settings:update', {
       appearance: { palette: 'graphite', accent: 'signal', theme: 'system' },

@@ -134,10 +134,11 @@ function ActionRow({
 
 // ── 外观（主题真实接线；调色板/强调色/语言/缩放/字体占位） ──
 
-const ACCENT_SWATCHES = ['signal', 'indigo', 'rose'] as const;
+const ACCENT_SWATCHES = ['signal', 'indigo', 'rose', 'ant', 'douyin', 'google', 'wechat'] as const;
 
-/** 主题调色板色板（整机表面色）——预览色取自 shared/palette.ts（D18 唯一来源） */
-const PALETTE_SWATCHES = ['graphite', 'neutral', 'sand'] as const;
+/** 主题调色板色板（整机表面色）——双色拼接预览（左浅底 / 右机身色，D19）；
+ *  两个色值都取自 shared/palette.ts（唯一来源），组件内无字面量 */
+const PALETTE_SWATCHES = ['graphite', 'neutral', 'sand', 'vscode', 'github', 'notion', 'windows'] as const;
 
 /** 占位下拉（原生 select，本地状态不发 IPC）——界面字体等字段用 */
 function SelectField({
@@ -195,8 +196,10 @@ export function AppearanceCategory({ settings, update }: CategoryProps) {
                 type="button"
                 aria-label={`调色板 ${id}`}
                 aria-pressed={settings.appearance.palette === id}
-                style={{ backgroundColor: SURFACES[id].graphite900 }}
-                className={`h-6 w-8 rounded-md transition-all ${
+                style={{
+                  background: `linear-gradient(90deg, ${SURFACES[id].mist} 0 50%, ${SURFACES[id].graphite900} 50% 100%)`,
+                }}
+                className={`h-6 w-8 rounded-md border border-slate-200 transition-all dark:border-white/10 ${
                   settings.appearance.palette === id
                     ? 'ring-2 ring-graphite ring-offset-2 ring-offset-white dark:ring-white dark:ring-offset-graphite-800'
                     : ''
