@@ -53,6 +53,10 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     expect(info.version).toBe('0.1.0');
     expect(String(info.electron)).toMatch(/^\d+/);
 
+    // 状态区已移除（用户裁定 2026-12-21）：标题栏不再显示就绪 LED 与版本芯片
+    expect(await window.getByText('就绪', { exact: true }).count()).toBe(0);
+    expect(await window.getByText(/^v0\.1\.0$/).count()).toBe(0);
+
     // 设置读写：update → get 一致（载荷为 { settings, sections }）
     const updated = await invokeOn(window, 'settings:update', {
       appearance: { theme: 'dark' },

@@ -10,7 +10,6 @@ import { RAIL_WIDTH, ROW_HEIGHT } from '../shared/settings.ts';
 import { cssVars } from '../shared/palette.ts';
 import { matchesShortcut } from '../shared/shortcuts.ts';
 import { isNavigateRequest } from '../shared/events.ts';
-import type { AppInfo } from '../shared/ipc-map.ts';
 import { useSettingsStore } from './features/settings/store.ts';
 import { SettingsView } from './features/settings/SettingsView.tsx';
 import { Navbar } from './features/shell/Navbar.tsx';
@@ -114,9 +113,6 @@ export default function App() {
   const theme = useSettingsStore(state => state.settings?.appearance.theme);
   const newTabCombo = useSettingsStore(state => state.settings?.shortcuts.newTab);
 
-  // 状态区展示用的版本信息
-  const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
-
   // ── 订阅主进程事件 + 首次拉取（镜像模式：只接受权威推送）──
   useEffect(() => {
     const disposers = [
@@ -129,10 +125,6 @@ export default function App() {
     void window.shellbench
       .invoke('window:is-maximized')
       .then(result => setMaximized(result.maximized));
-    void window.shellbench
-      .invoke('app:info')
-      .then(info => setAppInfo(info))
-      .catch(() => undefined);
     return () => disposers.forEach(dispose => dispose());
   }, [applySnapshot, setMaximized, applyPayload]);
 
@@ -245,15 +237,8 @@ export default function App() {
         <div className="flex items-center pl-2">
           <TitlebarMenus />
         </div>
-        {/* 状态区：就绪指示 + 版本（仪表台的常驻读数）；右侧接窗口按钮 */}
+        {/* 右侧：窗口按钮（状态区就绪 LED 与版本芯片已按用户裁定移除，2026-12-21） */}
         <div className="ml-auto flex shrink-0 items-center gap-3">
-          <span className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-            <span className="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.7)]" />
-            就绪
-          </span>
-          <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400">
-            {appInfo ? `v${appInfo.version}` : 'v—'}
-          </span>
           <div className="h-full">
             <WindowControls />
           </div>
