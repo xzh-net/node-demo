@@ -14,6 +14,7 @@ import { useSettingsStore } from './features/settings/store.ts';
 import { SettingsView } from './features/settings/SettingsView.tsx';
 import { Navbar } from './features/shell/Navbar.tsx';
 import { Rail } from './features/shell/Rail.tsx';
+import { RecentPanel } from './features/shell/RecentPanel.tsx';
 import { TabBar } from './features/shell/TabBar.tsx';
 import { TerminalView } from './features/shell/TerminalView.tsx';
 import { WindowControls } from './features/shell/WindowControls.tsx';
@@ -108,6 +109,8 @@ export default function App() {
   const activeTab = tabs.find(tab => tab.id === activeId) ?? null;
   // 终端标签（D12）：keep-alive 常驻渲染，display 随激活切换
   const terminalTabs = tabs.filter(tab => tab.kind === 'terminal');
+  // D20：空白 web 标签（无视图）→ 内容区渲染「最近」历史面板，feature 页同步让位
+  const blankWeb = activeTab?.kind === 'web' && !activeTab.url;
 
   const applyPayload = useSettingsStore(state => state.applyPayload);
   const theme = useSettingsStore(state => state.settings?.appearance.theme);
@@ -261,7 +264,7 @@ export default function App() {
           {/* 内容区：feature 页在此渲染；激活 web 标签时 WebContentsView 覆盖此区域（已让出竖栏宽度） */}
           <main className="min-h-0 flex-1 overflow-auto bg-mist dark:bg-graphite-900">
             <ErrorBoundary>
-              {renderPage(route, activeTab?.kind !== 'terminal')}
+              {renderPage(route, activeTab?.kind !== 'terminal' && !blankWeb)}
               {terminalTabs.map(tab => (
                 <div
                   key={tab.id}
@@ -271,6 +274,7 @@ export default function App() {
                   <TerminalView tabId={tab.id} active={tab.id === activeId} />
                 </div>
               ))}
+              {blankWeb && <RecentPanel />}
             </ErrorBoundary>
           </main>
         </div>

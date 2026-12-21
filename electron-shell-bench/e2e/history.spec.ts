@@ -68,3 +68,73 @@ test('history:list 契约：导航后可取到记录', async () => {
     await new Promise<void>(resolve => server.close(() => resolve()));
   }
 });
+
+test('空白新标签显示历史：导航 → 重启 → 面板可见 → 点击导航', async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'shellbench-histpanel-'));
+  const server = createServer((_req, res) => res.end('<html>panel-ok</html>'));
+  await new Promise<void>(resolve => server.listen(0, resolve));
+  const port = (server.address() as AddressInfo).port;
+  const expected = `http://localhost:${port}/`;
+  const launch = (): ReturnType<typeof electron.launch> =>
+    electron.launch({
+      args: ['.'],
+      env: { ...process.env, SHELLBENCH_USER_DATA_DIR: userData },
+    });
+
+  try {
+    // 轮次 A：导航产生历史（关窗同步冲刷）
+    const appA = await launch();
+    const windowA = await waitForMainWindow(appA);
+    await invokeOn(windowA, 'browser:navigate', { url: `localhost:${port}` });
+    await expect
+      .poll(
+        async () => {
+          const r = (await invokeOn(windowA, 'history:list')) as unknown as { entries: unknown[] };
+          return r.entries.length;
+        },
+        { timeout: 15_000 },
+      )
+      .toBeGreaterThan(0);
+    await appA.close();
+
+    // 轮次 B：开空白标签 → 「最近」面板可见（持久化生效）→ 点击条目导航
+    const appB = await launch();
+    const windowB = await waitForMainWindow(appB);
+    await windowB.locator('nav[data-testid="rail"]').getByRole('button', { name: '网页' }).click();
+    await expect(windowB.getByTestId('recent-panel')).toBeVisible();
+    await expect(windowB.getByText(`localhost:${port}`)).toBeVisible(); // 条目 URL（title 空 → 主文本为去 scheme url）
+
+    await windowB.getByTestId('recent-panel').getByText(`localhost:${port}`).click();
+    await expect(windowB.getByLabel('地址栏')).toHaveValue(expected); // 点击 → 导航成功
+    await appB.close();
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});
+
+test('空白面板空态 + 快捷访问「打开历史」命令', async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'shellbench-histempty-'));
+  const app = await electron.launch({
+    args: ['.'],
+    env: { ...process.env, SHELLBENCH_USER_DATA_DIR: userData },
+  });
+
+  try {
+    const window = await waitForMainWindow(app);
+    // 无历史 → 空态
+    await window.locator('nav[data-testid="rail"]').getByRole('button', { name: '网页' }).click();
+    await expect(window.getByTestId('recent-panel')).toBeVisible();
+    await expect(window.getByText('暂无浏览记录')).toBeVisible();
+
+    // 快捷访问「打开历史」= 再开一个空白标签（面板持续可见）
+    const before = await window.getByRole('tab').count();
+    await window.getByRole('button', { name: '快速访问' }).click();
+    await window.getByText('打开历史').click();
+    await expect.poll(() => window.getByRole('tab').count()).toBe(before + 1);
+    await expect(window.getByTestId('recent-panel')).toBeVisible();
+
+    await app.close();
+  } finally {
+    // 独立临时目录
+  }
+});

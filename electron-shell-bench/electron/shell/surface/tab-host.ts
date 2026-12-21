@@ -48,11 +48,12 @@ export class TabHost {
     this.deps = deps;
   }
 
-  /** 按注册表快照同步视图：激活标签是 web → 显示、置顶并聚焦（浏览器惯例）；
+  /** 按注册表快照同步视图：激活标签是 web **且有地址** → 显示、置顶并聚焦（浏览器惯例）；
+   *  空白标签（无 url）隐藏视图——内容区交给渲染端「最近」历史面板（D20）；
    *  否则全部隐藏并把焦点还给宿主页（保证宿主 F12/输入可用）。 */
   sync(snapshot: TabsSnapshot): void {
     const active = snapshot.tabs.find(tab => tab.id === snapshot.activeId);
-    if (active && active.kind === 'web') {
+    if (active && active.kind === 'web' && active.url !== undefined) {
       this.show(active.id);
     } else {
       this.hideAll();

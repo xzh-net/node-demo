@@ -7,7 +7,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { Command, House, Moon, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { Command, History, House, Moon, Plus, SlidersHorizontal, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useSettingsStore } from '../settings/store.ts';
 import { reportIpcError } from './errors.ts';
@@ -41,6 +41,16 @@ const COMMANDS: readonly QuickCommand[] = [
     run: () => gotoRoute('#/settings'),
   },
   { id: 'new-tab', group: 'open', label: '新建标签', hint: '打开新标签页', icon: Plus, run: () => { void useShellStore.getState().openTab().catch(reportIpcError); } },
+  {
+    id: 'history',
+    group: 'open',
+    label: '打开历史',
+    hint: '新标签查看最近记录',
+    icon: History,
+    run: () => {
+      void useShellStore.getState().openTab().catch(reportIpcError);
+    },
+  },
   {
     id: 'theme',
     group: 'action',
