@@ -60,7 +60,7 @@ function CategoryContent({
     case 'application':
       return <ApplicationCategory settings={settings} update={update} />;
     case 'data':
-      return <DataCategory />;
+      return <DataCategory settings={settings} update={update} />;
     case 'about':
       return <AboutCategory />;
     default:

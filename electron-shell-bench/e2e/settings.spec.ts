@@ -2,7 +2,9 @@
 // 通道语义（spec §5.5）：settings:reset 只重置设置文件，标签与窗口状态不动。
 
 import { mkdtemp } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { expect, test, _electron as electron, type Page } from '@playwright/test';
 import { waitForMainWindow } from './helpers.ts';
@@ -166,6 +168,66 @@ test('终端字体/字号：settings → xterm options 热更新（keep-alive �
     await expect.poll(async () => (await readFont())?.size ?? '').toBe('13px');
   } finally {
     await app.close();
+  }
+});
+
+test('恢复上次标签：开启 → web 标签 → 重启恢复且地址栏可见 URL；关闭后不再恢复', async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'shellbench-restore-'));
+  const navServer = createServer((_req, res) => res.end('<html>restore-ok</html>'));
+  await new Promise<void>(resolve => navServer.listen(0, resolve));
+  const port = (navServer.address() as AddressInfo).port;
+  const expectedUrl = `http://localhost:${port}/`;
+
+  const launch = async (): ReturnType<typeof electron.launch> =>
+    electron.launch({
+      args: ['.'],
+      env: { ...process.env, SHELLBENCH_USER_DATA_DIR: userData },
+    });
+
+  try {
+    // ── 轮次 A：开启恢复 + 开 web 标签（激活态 = 该标签）→ 关闭（触发落盘冲刷）──
+    const appA = await launch();
+    const windowA = await waitForMainWindow(appA);
+    await invokeOn(windowA, 'settings:update', { browser: { restoreTabs: true } });
+    await invokeOn(windowA, 'browser:navigate', { url: `localhost:${port}` });
+    await expect
+      .poll(async () => {
+        const s = (await invokeOn(windowA, 'tabs:get')) as unknown as {
+          tabs: Array<{ kind: string; url?: string }>;
+        };
+        return s.tabs.find(t => t.kind === 'web')?.url ?? '';
+      })
+      .toContain(`localhost:${port}`);
+    await appA.close();
+
+    // ── 轮次 B：重启 → web 标签恢复 + 激活恢复（Q5/Q8：地址栏可见 URL = 视图激活代理）──
+    const appB = await launch();
+    const windowB = await waitForMainWindow(appB);
+    const snapB = (await invokeOn(windowB, 'tabs:get')) as unknown as {
+      tabs: Array<{ kind: string; url?: string }>;
+      activeId: string | null;
+    };
+    const restored = snapB.tabs.filter(t => t.kind === 'web');
+    expect(restored).toHaveLength(1);
+    expect(restored[0].url).toBe(expectedUrl);
+    await expect(windowB.getByLabel('地址栏')).toHaveValue(expectedUrl); // Q5：激活 = 恢复的 web
+    await appB.close();
+
+    // ── 轮次 C/D：关闭开关（Q6c 清除）→ 重启不再恢复 ──
+    const appC = await launch();
+    const windowC = await waitForMainWindow(appC);
+    await invokeOn(windowC, 'settings:update', { browser: { restoreTabs: false } });
+    await appC.close();
+
+    const appD = await launch();
+    const windowD = await waitForMainWindow(appD);
+    const snapD = (await invokeOn(windowD, 'tabs:get')) as unknown as {
+      tabs: Array<{ kind: string }>;
+    };
+    expect(snapD.tabs.filter(t => t.kind === 'web')).toHaveLength(0);
+    await appD.close();
+  } finally {
+    await new Promise<void>(resolve => navServer.close(() => resolve()));
   }
 });
 

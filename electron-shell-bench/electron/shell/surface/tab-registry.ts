@@ -19,6 +19,8 @@ export interface TabRegistryDeps {
   publish(snapshot: TabsSnapshot): void;
   /** 标签上限（来自 settings.browser.maxTabs，每次创建时现取） */
   maxTabs(): number;
+  /** 每次变更后的通知（D18：会话防抖落盘接此回调；缺省不接） */
+  onChanged?(): void;
 }
 
 /** 壳自带的设置页种子（设置页是壳能力，恒在播种序列最后；可关闭 +可重建，D10）。 */
@@ -182,5 +184,6 @@ export class TabRegistry {
   private publish(): void {
     this.revision += 1;
     this.deps.publish(this.snapshot());
+    this.deps.onChanged?.();
   }
 }

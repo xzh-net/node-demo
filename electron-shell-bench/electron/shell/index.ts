@@ -22,7 +22,7 @@ import { coalesce } from './coalesce.ts';
 import { DevtoolsController } from './devtools.ts';
 import { defineHandler, type IpcHandler } from './ipc/define-handler.ts';
 import { createSender } from './ipc/send-event.ts';
-import { initLogging, logError, logInfo } from './logging.ts';
+import { initLogging, logError, logInfo, logWarn } from './logging.ts';
 import { installAppMenu, installContextMenu, registerMenuHandlers } from './menu.ts';
 import { attachBundleProtocol, bundleEntryUrl, registerBundleScheme } from './protocol.ts';
 import { registerSettingsHandlers, SettingsStore } from './settings.ts';
@@ -35,6 +35,7 @@ import { isTrayActive, syncTrayToSettings, type TrayHost } from './tray.ts';
 import { Updater, registerUpdateHandlers } from './updater.ts';
 import { applyContentSecurityPolicy, createMainWindow, registerWindowHandlers } from './window.ts';
 import { loadWindowState } from './window-state.ts';
+import { clearSession, loadSession, saveSession } from './session-state.ts';
 
 export type { FeatureSeed } from './surface/tab-registry.ts';
 
@@ -114,12 +115,40 @@ export function createShell(config: ShellConfig): ShellHandle {
     syncTrayToSettings(payload.settings, trayHost);
   };
 
+  // ── 会话持久化（D18/评审 Q5-Q8）：注册表变更 → 500ms 合并写；仅 restoreTabs=true 写 ──
+  let sessionTimer: NodeJS.Timeout | null = null;
+  const persistSessionNow = (): void => {
+    if (sessionTimer) {
+      clearTimeout(sessionTimer);
+      sessionTimer = null;
+    }
+    if (!store.get().browser.restoreTabs) return;
+    const snap = tabRegistry.snapshot();
+    const urls = snap.tabs
+      .filter(tab => tab.kind === 'web' && tab.url !== undefined)
+      .map(tab => tab.url as string);
+    const active = snap.tabs.find(tab => tab.id === snap.activeId);
+    // 评审 Q8：仅退出时激活的是 web 才持久化 activeUrl
+    const activeUrl = active?.kind === 'web' && active.url !== undefined ? active.url : undefined;
+    void saveSession(
+      app.getPath('userData'),
+      activeUrl !== undefined ? { urls, activeUrl } : { urls },
+    ).catch(error => logWarn('session', String(error)));
+  };
+  const scheduleSessionSave = (): void => {
+    if (!store.get().browser.restoreTabs) return;
+    if (sessionTimer) clearTimeout(sessionTimer);
+    sessionTimer = setTimeout(persistSessionNow, 500);
+  };
+  app.on('before-quit', persistSessionNow); // 评审 Q6a：退出路径统一冲刷（与 close 双保险，幂等）
+
   // ── 标签注册表（主进程权威状态）──
   // 推送经 coalesce 合并到微任务：导航/标题连发只推最后一份完整快照（设计 §5.6
   // "高频推送走 coalesce" 的落地——快照 last-wins，渲染端 revision 丢弃旧包）
   const tabRegistry = new TabRegistry({
     publish: coalesce((snapshot: TabsSnapshot) => sendEvent('tabs:state', snapshot)),
     maxTabs: () => store.get().browser.maxTabs,
+    onChanged: scheduleSessionSave, // D18：每次变更进防抖落盘
   });
   tabRegistry.seedFeatures(resolveSeedTabs(config.featureTabs));
 
@@ -186,11 +215,26 @@ export function createShell(config: ShellConfig): ShellHandle {
     const surfaces = SURFACES[current.appearance.palette];
     return dark ? surfaces.graphite900 : surfaces.mist;
   };
+  // 评审 Q6：restoreTabs (b) 开启即存一次 (c) 关闭即清；比较基线在 store.load 后校准
+  let lastRestoreTabs = false;
+  const onSettingsApplied = (settings: AppSettings): void => {
+    applyZoom(settings);
+    if (settings.browser.restoreTabs !== lastRestoreTabs) {
+      lastRestoreTabs = settings.browser.restoreTabs;
+      if (lastRestoreTabs) {
+        persistSessionNow();
+      } else {
+        void clearSession(app.getPath('userData')).catch(error =>
+          logWarn('session', String(error)),
+        );
+      }
+    }
+  };
   const settingsApi = registerSettingsHandlers(
     store,
     broadcastSettings,
     config.settingsSections ?? [],
-    applyZoom,
+    onSettingsApplied,
   );
 
   // 终端进程托管（D12）：输出广播回渲染端，退出标记注册表标题；
@@ -249,6 +293,25 @@ export function createShell(config: ShellConfig): ShellHandle {
     if (devUrl) applyContentSecurityPolicy(); // dev 走 http，CSP 由 onHeadersReceived 注入
 
     await store.load();
+    lastRestoreTabs = store.get().browser.restoreTabs; // Q6：校准首笔 commit 的比较基线
+
+    // D18 会话恢复（评审 Q5/Q8）：仅 web URL；activeUrl 匹配才改激活（否则保持种子默认）
+    if (store.get().browser.restoreTabs) {
+      const session = await loadSession(app.getPath('userData'));
+      for (const url of session.urls) {
+        try {
+          tabRegistry.create(url); // maxTabs 超限抛错 → 停止恢复
+        } catch {
+          break;
+        }
+      }
+      if (session.activeUrl) {
+        const target = tabRegistry
+          .snapshot()
+          .tabs.find(tab => tab.kind === 'web' && tab.url === session.activeUrl);
+        if (target) tabRegistry.activate(target.id);
+      }
+    }
     const bounds = await loadWindowState();
 
     installAppMenu({
@@ -293,11 +356,16 @@ export function createShell(config: ShellConfig): ShellHandle {
       zoom: () => store.get().appearance.zoom / 100,
     });
     tabHost = host;
+    // 评审 Q5：恢复的激活 web 标签急切建视图（否则 sync/show 无视图早退 → 白屏）
+    const activeRestored = tabRegistry.active();
+    if (activeRestored?.kind === 'web') host.ensureView(activeRestored);
     applyZoom(store.get()); // 初始缩放应用（store.load 已在 createMainWindow 之前完成）
     mainWindow.on('resize', () => host.relayout());
     host.sync(tabRegistry.snapshot());
 
     mainWindow.on('close', event => {
+      // 评审 Q6a：关窗即冲刷会话（与 window-state 同款时机；防抖尾巴不丢）
+      persistSessionNow();
       if (!quitting && isTrayActive() && store.get().window.closeBehavior === 'tray') {
         event.preventDefault(); // 关闭到托盘（tray 模式才激活，见 syncTrayToSettings）
         mainWindow?.hide();
