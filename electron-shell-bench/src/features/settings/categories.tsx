@@ -314,10 +314,9 @@ export function TerminalCategory() {
   );
 }
 
-// ── 应用（原 窗口/更新/浏览器/快捷键 分区控件全部迁入 + 搜索引擎占位） ──
+// ── 应用（原 窗口/更新/浏览器/快捷键 分区控件全部迁入；搜索引擎选项已随 D18 移除） ──
 
 export function ApplicationCategory({ settings, update }: CategoryProps) {
-  const [engine, setEngine] = useState('google');
   return (
     <>
       <Section>
@@ -330,17 +329,6 @@ export function ApplicationCategory({ settings, update }: CategoryProps) {
             { value: 'tray', label: '隐藏到托盘' },
           ]}
           onChange={closeBehavior => void update({ window: { closeBehavior } })}
-        />
-        <EnumControl
-          label="搜索引擎"
-          hint="搜索来源（占位；地址栏已随 D11 移除，待接搜索入口）"
-          value={engine}
-          options={[
-            { value: 'google', label: 'Google' },
-            { value: 'duckduckgo', label: 'DuckDuckGo' },
-            { value: 'bing', label: 'Bing' },
-          ]}
-          onChange={setEngine}
         />
         <BoolControl
           label="启动时自动检查更新"
@@ -450,10 +438,6 @@ export function AboutCategory() {
         >
           <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">已加固</span>
         </Row>
-      </Section>
-      <Section title="更新">
-        <ActionRow label="检查更新" hint="检查是否有新版本可用（占位）" actionLabel="检查" />
-        <ActionRow label="重置设置" hint="恢复所有设置为默认值（占位）" actionLabel="重置为默认" danger />
       </Section>
     </>
   );

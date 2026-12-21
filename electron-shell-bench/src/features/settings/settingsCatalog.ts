@@ -33,14 +33,12 @@ export const SETTINGS_CATALOG: readonly CatalogEntry[] = [
   { section: 'application', label: '新标签页地址', keywords: ['homepage', '首页', '主页', '地址', 'url'] },
   { section: 'application', label: '标签数量上限', keywords: ['max', '上限', '标签', '数量', 'tab'] },
   { section: 'application', label: '新建标签页快捷键', keywords: ['shortcut', '快捷键', '键位', 'ctrl'] },
-  { section: 'application', label: '搜索引擎', keywords: ['search', '搜索', '引擎', 'bing', 'google'] },
   // 数据与存储（占位字段）
   { section: 'data', label: '恢复上次标签', keywords: ['restore', '恢复', '启动', '标签', '会话'] },
   { section: 'data', label: '数据文件夹', keywords: ['folder', '目录', '数据', '存储', 'path'] },
   { section: 'data', label: '重置设置', keywords: ['reset', '重置', '默认', '恢复'] },
   // 关于
   { section: 'about', label: '版本', keywords: ['version', '版本', '关于', 'about'] },
-  { section: 'about', label: '检查更新', keywords: ['update', '更新', '检查', '新版本'] },
 ];
 
 /** 空查询 → 全部；命中 label 或任一关键词（不区分大小写）。 */

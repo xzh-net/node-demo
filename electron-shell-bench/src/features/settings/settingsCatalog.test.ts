@@ -11,7 +11,6 @@ describe('settingsCatalog 登记完整性', () => {
       '行内 blame', // editor
       '终端字号', // terminal
       '数据文件夹', // data
-      '检查更新', // about（区别于 application 的"自动检查更新"开关）
     ];
     for (const label of required) {
       expect(
@@ -22,8 +21,15 @@ describe('settingsCatalog 登记完整性', () => {
   });
 
   it('按控件名搜索能命中（端到端检索路径）', () => {
-    for (const label of ['保存时格式化', '行内 blame', '终端字号', '数据文件夹', '检查更新']) {
+    for (const label of ['保存时格式化', '行内 blame', '终端字号', '数据文件夹']) {
       expect(searchCatalog(label).length, `搜不到：${label}`).toBeGreaterThan(0);
     }
+  });
+
+  it('已移除控件不再登记（D18：搜索引擎选项与关于页检查更新随控件退役）', () => {
+    expect(SETTINGS_CATALOG.some(entry => entry.label === '搜索引擎')).toBe(false);
+    expect(SETTINGS_CATALOG.some(entry => entry.label === '检查更新')).toBe(false);
+    // 搜索仍可命中「自动检查更新」（真实开关，子串包含），但不得出现精确同名条目
+    expect(searchCatalog('检查更新').some(entry => entry.label === '检查更新')).toBe(false);
   });
 });
