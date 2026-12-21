@@ -49,6 +49,38 @@ export const SURFACES: Record<Palette, SurfaceTokens> = {
     graphite800: '#332D23',
     graphite900: '#262119',
   },
+  // VS Code（工作台亮/暗色官方值）
+  vscode: {
+    mist: '#F3F3F3',
+    graphite: '#333333',
+    graphite700: '#2D2D30',
+    graphite800: '#252526',
+    graphite900: '#1E1E1E',
+  },
+  // GitHub（canvas/fg 官方色）
+  github: {
+    mist: '#F6F8FA',
+    graphite: '#0D1117',
+    graphite700: '#21262D',
+    graphite800: '#161B22',
+    graphite900: '#010409',
+  },
+  // Notion（暖白页 + 暗色体系）
+  notion: {
+    mist: '#F7F7F5',
+    graphite: '#37352F',
+    graphite700: '#2F2F2F',
+    graphite800: '#202020',
+    graphite900: '#191919',
+  },
+  // Windows 11（mica 亮/暗色）
+  windows: {
+    mist: '#F3F3F3',
+    graphite: '#1F1F1F',
+    graphite700: '#3A3A3A',
+    graphite800: '#2B2B2B',
+    graphite900: '#202020',
+  },
 };
 
 export const SIGNALS: Record<Accent, SignalTokens> = {
@@ -79,6 +111,46 @@ export const SIGNALS: Record<Accent, SignalTokens> = {
     500: '#F43F5E',
     600: '#E11D48',
     700: '#BE123C',
+  },
+  // Ant 蓝（Ant Design 官方蓝阶）
+  ant: {
+    DEFAULT: '#1677FF',
+    50: '#E6F4FF',
+    100: '#BAE0FF',
+    400: '#4096FF',
+    500: '#1677FF',
+    600: '#0958D9',
+    700: '#003EB8',
+  },
+  // 字节红（抖音品牌红派生色阶）
+  douyin: {
+    DEFAULT: '#FE2C55',
+    50: '#FFF5F7',
+    100: '#FFDCE3',
+    400: '#FF5C77',
+    500: '#FE2C55',
+    600: '#E02449',
+    700: '#C21E3F',
+  },
+  // Google 蓝（官方色阶）
+  google: {
+    DEFAULT: '#4285F4',
+    50: '#E8F0FE',
+    100: '#D2E3FC',
+    400: '#669DF6',
+    500: '#4285F4',
+    600: '#1A73E8',
+    700: '#174EA6',
+  },
+  // 微信绿（品牌绿派生色阶）
+  wechat: {
+    DEFAULT: '#07C160',
+    50: '#ECFDF3',
+    100: '#D0F5DF',
+    400: '#38D47A',
+    500: '#07C160',
+    600: '#06AD56',
+    700: '#059448',
   },
 };
 

@@ -12,9 +12,10 @@ export const SETTINGS_VERSION = 2 as const;
 
 const THEMES = ['light', 'dark', 'system'] as const;
 const CLOSE_BEHAVIORS = ['exit', 'tray'] as const;
-// D18 接线批次：调色板/强调色枚举（值域锁定 UI 色板按钮与 CSS 变量表两处）
-const PALETTES = ['graphite', 'neutral', 'sand'] as const;
-const ACCENTS = ['signal', 'indigo', 'rose'] as const;
+// D18 接线批次：调色板/强调色枚举（值域锁定 UI 色板按钮与 CSS 变量表两处）；
+// D19 色板扩展：+4 大厂原色（枚举只增不改，旧值零迁移，spec 色值表为权威）
+const PALETTES = ['graphite', 'neutral', 'sand', 'vscode', 'github', 'notion', 'windows'] as const;
+const ACCENTS = ['signal', 'indigo', 'rose', 'ant', 'douyin', 'google', 'wechat'] as const;
 
 export type Theme = (typeof THEMES)[number];
 export type CloseBehavior = (typeof CLOSE_BEHAVIORS)[number];

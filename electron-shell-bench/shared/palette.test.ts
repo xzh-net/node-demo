@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { SIGNALS, SURFACES, cssVars } from './palette.ts';
+import { sanitizeSettings } from './settings.ts';
 
 describe('palette（D18 色板唯一来源）', () => {
   it('默认调色板 = 既有 graphite/mist token 值（不回归）', () => {
@@ -27,11 +28,35 @@ describe('palette（D18 色板唯一来源）', () => {
     });
   });
 
-  it('三套表面色与三套强调色互不相同（选择有实义）', () => {
-    const mists = Object.values(SURFACES).map(tokens => tokens.mist);
-    expect(new Set(mists).size).toBe(3);
+  it('七套表面色与七套强调色互不相同（整套签名判重，选择有实义）', () => {
+    // 注：vscode 与 windows 亮底同取 #F3F3F3（大厂取色事实），区分度在暗色侧 → 按整套五键判重
+    const surfaceSignatures = Object.values(SURFACES).map(tokens =>
+      Object.values(tokens).join('|'),
+    );
+    expect(new Set(surfaceSignatures).size).toBe(7);
     const signals = Object.values(SIGNALS).map(tokens => tokens.DEFAULT);
-    expect(new Set(signals).size).toBe(3);
+    expect(new Set(signals).size).toBe(7);
+  });
+
+  it('大厂色板关键值锁定（spec 色值表为权威）', () => {
+    expect(SURFACES.vscode).toEqual({
+      mist: '#F3F3F3',
+      graphite: '#333333',
+      graphite700: '#2D2D30',
+      graphite800: '#252526',
+      graphite900: '#1E1E1E',
+    });
+    expect(SURFACES.github.mist).toBe('#F6F8FA');
+    expect(SURFACES.github.graphite900).toBe('#010409');
+    expect(SURFACES.notion.graphite).toBe('#37352F');
+    expect(SURFACES.notion.graphite900).toBe('#191919');
+    expect(SURFACES.windows.graphite900).toBe('#202020');
+    expect(SURFACES.windows.graphite).toBe('#1F1F1F');
+    expect(SIGNALS.ant.DEFAULT).toBe('#1677FF');
+    expect(SIGNALS.ant[700]).toBe('#003EB8');
+    expect(SIGNALS.google.DEFAULT).toBe('#4285F4');
+    expect(SIGNALS.douyin.DEFAULT).toBe('#FE2C55');
+    expect(SIGNALS.wechat.DEFAULT).toBe('#07C160');
   });
 
   it('cssVars 产出全部 CSS 变量且与表同源（hex 供主进程/e2e，rgb 通道供 Tailwind alpha）', () => {
@@ -45,5 +70,13 @@ describe('palette（D18 色板唯一来源）', () => {
     expect(vars['--mist-rgb']).toBe('245 245 246'); // neutral mist #F5F5F6
     expect(vars['--signal-400-rgb']).toBe('129 140 248'); // indigo 400 #818CF8
     expect(vars['--graphite-900-rgb']).toBe('27 27 30'); // neutral #1B1B1E
+  });
+
+  it('旧值经 sanitize 原样通过（枚举只增不改，零迁移）', () => {
+    const result = sanitizeSettings({
+      appearance: { palette: 'sand', accent: 'rose' },
+    }).appearance;
+    expect(result.palette).toBe('sand');
+    expect(result.accent).toBe('rose');
   });
 });
