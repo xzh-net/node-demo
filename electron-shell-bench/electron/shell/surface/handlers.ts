@@ -148,11 +148,16 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
     return { ok: true };
   });
 
-  defineHandler('browser:reload', () => {
+  defineHandler('browser:reload', ([options]) => {
     deps.onUserMutation?.();
     const view = deps.getHost()?.getActiveView(registry.active()?.id ?? null);
     if (!view) throw new Error('当前没有可刷新的标签');
-    view.webContents.reload();
+    // D20 核心集：{hard:true} 走旁路缓存强刷（maru 同款语义），缺省保持原行为
+    if (obj(options ?? {}, '刷新参数').hard === true) {
+      view.webContents.reloadIgnoringCache();
+    } else {
+      view.webContents.reload();
+    }
     return { ok: true } as const;
   });
 

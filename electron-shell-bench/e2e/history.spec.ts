@@ -138,3 +138,106 @@ test('空白面板空态 + 快捷访问「打开历史」命令', async () => {
     // 独立临时目录
   }
 });
+
+test('地址栏右侧功能区：历史下拉 + ...核心集菜单', async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'shellbench-toolbar-'));
+  const server = createServer((_req, res) => res.end('<html><title>工具页</title>tb</html>'));
+  await new Promise<void>(resolve => server.listen(0, resolve));
+  const port = (server.address() as AddressInfo).port;
+  const expected = `http://localhost:${port}/`;
+
+  try {
+    const app = await electron.launch({
+      args: ['.'],
+      env: { ...process.env, SHELLBENCH_USER_DATA_DIR: userData },
+    });
+    const window = await waitForMainWindow(app);
+
+    // 打桩剪贴板（环境隔离铁律：本机系统剪贴板曾卡死，禁真实断言）
+    await window.evaluate(() => {
+      const w = window as unknown as { __copied?: string };
+      w.__copied = undefined;
+      navigator.clipboard.writeText = async (text: string) => {
+        w.__copied = text;
+      };
+    });
+
+    // 产生历史 + 当前标签有 url
+    await invokeOn(window, 'browser:navigate', { url: `localhost:${port}` });
+    await expect
+      .poll(
+        async () => {
+          const r = (await invokeOn(window, 'history:list')) as unknown as { entries: unknown[] };
+          return r.entries.length;
+        },
+        { timeout: 15_000 },
+      )
+      .toBeGreaterThan(0);
+
+    // ① 历史按钮：下拉含条目（文本=title||url，与 maru historyLabel 同语义，断言取首项与文本无关）→ 点击导航
+    await window.getByRole('button', { name: '浏览历史' }).click();
+    await expect(window.getByRole('menu').getByRole('menuitem').first()).toBeVisible();
+    await window.getByRole('menu').getByRole('menuitem').first().click();
+    await expect(window.getByLabel('地址栏')).toHaveValue(expected);
+
+    // ② ... 菜单核心集（项齐全 + 最近历史段）
+    await window.getByRole('button', { name: '更多操作' }).click();
+    const menu = window.getByRole('menu');
+    for (const item of ['重新加载', '强制刷新', '复制链接', '复制标签页', '打开开发者工具', '设置']) {
+      await expect(menu.getByText(item, { exact: true })).toBeVisible();
+    }
+    await expect(menu.getByText('最近', { exact: true })).toBeVisible(); // 内嵌最近历史段
+
+    // 复制链接（打桩）→ 收到当前 url
+    await menu.getByText('复制链接', { exact: true }).click();
+    expect(await window.evaluate(() => (window as unknown as { __copied?: string }).__copied)).toBe(
+      expected,
+    );
+
+    // 复制标签页 → +1
+    const beforeDup = await window.getByRole('tab').count();
+    await window.getByRole('button', { name: '更多操作' }).click();
+    await window.getByRole('menu').getByText('复制标签页', { exact: true }).click();
+    await expect.poll(() => window.getByRole('tab').count()).toBe(beforeDup + 1);
+
+    // 强制刷新契约（web 激活时；UI 项存在性上面已断言）
+    const reload = (await invokeOn(window, 'browser:reload', { hard: true })) as unknown as {
+      ok: boolean;
+    };
+    expect(reload.ok).toBe(true);
+
+    // 打开开发者工具 → 开再关
+    await window.getByRole('button', { name: '更多操作' }).click();
+    await window.getByRole('menu').getByText('打开开发者工具', { exact: true }).click();
+    await expect
+      .poll(async () => ((await invokeOn(window, 'app:devtools-state')) as { open: boolean }).open)
+      .toBe(true);
+    await window.getByRole('button', { name: '更多操作' }).click();
+    await window.getByRole('menu').getByText('打开开发者工具', { exact: true }).click();
+    await expect
+      .poll(async () => ((await invokeOn(window, 'app:devtools-state')) as { open: boolean }).open)
+      .toBe(false);
+
+    // 设置 → 设置标签激活
+    await window.getByRole('button', { name: '更多操作' }).click();
+    await window.getByRole('menu').getByText('设置', { exact: true }).click();
+    await expect
+      .poll(
+        async () =>
+          ((await invokeOn(window, 'tabs:get')) as { activeId: string | null }).activeId,
+      )
+      .toBe('settings');
+
+    // ③ 空白标签 → 复制类项禁用
+    await window.locator('nav[data-testid="rail"]').getByRole('button', { name: '网页' }).click();
+    await expect(window.getByTestId('recent-panel')).toBeVisible();
+    await window.getByRole('button', { name: '更多操作' }).click();
+    await expect(window.getByRole('menu').getByText('复制链接', { exact: true })).toBeDisabled();
+    await expect(window.getByRole('menu').getByText('复制标签页', { exact: true })).toBeDisabled();
+    await expect(window.getByRole('menu').getByText('重新加载', { exact: true })).toBeDisabled();
+
+    await app.close();
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});

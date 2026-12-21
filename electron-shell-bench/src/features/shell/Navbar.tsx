@@ -1,13 +1,24 @@
 // 地址栏行（D12 回归，仅 web 标签显示——由 App 按激活标签类型条件渲染，
 // 因此本组件内无需再判 web，禁用态直接取导航能力位）：
-// 前进/后退/刷新 + 地址输入，"之前的浏览器界面"。
+// 前进/后退/刷新 + 地址输入 + 右侧功能区（D20 对标 maru，只抄功能不抄样式：
+// 历史下拉 / ... 核心集菜单——重新加载/强刷/复制链接/复制标签/开发者工具/最近历史/设置）。
 // 输入归一化在主进程 browser-nav.ts（唯一规则源）；本组件只负责采集与状态展示。
 // 视觉：胶囊输入（D13：rounded-full 外框 + 框内地球图标，sans 占位），图标全部 lucide 线性图标。
+// 两个下拉挂 useOccluder（伸进内容区时 web 视图让位）——与工作空间菜单同模式；
+// 打开期间外点/Esc 关闭（工作空间菜单同款交互）。
 
-import { ArrowLeft, ArrowRight, Globe, Loader2, RotateCw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ArrowLeft, ArrowRight, Globe, History, Loader2, MoreVertical, RotateCw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import type { HistoryEntry } from '../../../shared/history.ts';
 import { reportIpcError } from './errors.ts';
+import { useOccluder } from './useOccluder.ts';
 import { useShellStore } from './store.ts';
+
+type MenuId = 'history' | 'more' | null;
+
+function stripped(url: string): string {
+  return url.replace(/^https?:\/\//, '');
+}
 
 export function Navbar() {
   const activeTab = useShellStore(state =>
@@ -17,8 +28,47 @@ export function Navbar() {
   const back = useShellStore(state => state.back);
   const forward = useShellStore(state => state.forward);
   const reload = useShellStore(state => state.reload);
+  const openTab = useShellStore(state => state.openTab);
+  const openFeature = useShellStore(state => state.openFeature);
 
   const [input, setInput] = useState('');
+  const [menu, setMenu] = useState<MenuId>(null);
+  const [recent, setRecent] = useState<HistoryEntry[]>([]);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useOccluder(menu !== null); // 下拉伸进内容区 → web 视图让位（既有模式）
+
+  // 菜单打开时拉最近历史（历史下拉全量12条；... 菜单取前6）
+  useEffect(() => {
+    if (menu === null) return;
+    let cancelled = false;
+    void window.shellbench
+      .invoke('history:list', 12)
+      .then(result => {
+        if (!cancelled) setRecent((result as { entries: HistoryEntry[] }).entries);
+      })
+      .catch(reportIpcError);
+    return () => {
+      cancelled = true;
+    };
+  }, [menu]);
+
+  // 打开期间：点外部 / Escape 关闭
+  useEffect(() => {
+    if (menu === null) return;
+    const onPointerDown = (event: PointerEvent): void => {
+      if (!rootRef.current?.contains(event.target as Node)) setMenu(null);
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setMenu(null);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menu]);
 
   // 跟随激活标签的地址（外部导航、后退前进都会同步回输入框）
   useEffect(() => {
@@ -33,6 +83,54 @@ export function Navbar() {
 
   const buttonClass =
     'flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-graphite disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-500/40';
+  const menuRowClass =
+    'flex h-7 w-full items-center gap-2 px-2.5 text-left text-xs text-slate-600 transition-colors hover:bg-slate-100 hover:text-graphite focus-visible:outline-none dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white';
+  const disabledClass = 'cursor-not-allowed opacity-40 hover:bg-transparent dark:hover:bg-transparent';
+  const activeBtnClass = 'bg-slate-100 text-graphite dark:bg-white/10 dark:text-white';
+
+  const currentUrl = activeTab?.url ?? '';
+  const closeMenu = (): void => setMenu(null);
+
+  const copyLink = (): void => {
+    if (!currentUrl) return;
+    void navigator.clipboard.writeText(currentUrl).catch(reportIpcError);
+    closeMenu();
+  };
+
+  const gotoEntry = (entry: HistoryEntry): void => {
+    void navigate(entry.url).catch(reportIpcError);
+    closeMenu();
+  };
+
+  // ... 核心集（maru BrowserMenu 的低成本子集；查找/网页缩放/下载等沿用既有非目标裁定）
+  const moreItems: ReadonlyArray<{
+    id: string;
+    label: string;
+    disabled?: boolean;
+    run: () => void;
+  }> = [
+    { id: 'reload', label: '重新加载', disabled: !currentUrl, run: () => void reload() },
+    { id: 'hard', label: '强制刷新', disabled: !currentUrl, run: () => void reload(true) },
+    { id: 'copy', label: '复制链接', disabled: !currentUrl, run: copyLink },
+    {
+      id: 'dup',
+      label: '复制标签页',
+      disabled: !currentUrl,
+      run: () => {
+        void openTab(currentUrl).catch(reportIpcError);
+        closeMenu();
+      },
+    },
+    {
+      id: 'devtools',
+      label: '打开开发者工具',
+      run: () => {
+        void window.shellbench.invoke('app:toggle-devtools').catch(reportIpcError);
+        closeMenu();
+      },
+    },
+  ];
+  const menuRecent = recent.slice(0, 6); // maru 同款：... 菜单内嵌最近6条
 
   return (
     <div
@@ -47,7 +145,7 @@ export function Navbar() {
       </button>
       <button type="button" aria-label="刷新" className={buttonClass} onClick={() => void reload()}>
         {activeTab?.loading ? (
-          <Loader2 size={15} strokeWidth={2} className="animate-spin" aria-hidden="true" />
+          <Loader2 size={15} className="animate-spin" aria-hidden="true" />
         ) : (
           <RotateCw size={15} strokeWidth={2} aria-hidden="true" />
         )}
@@ -68,6 +166,103 @@ export function Navbar() {
             if (event.key === 'Enter') submit();
           }}
         />
+      </div>
+
+      {/* 右侧功能区（D20 对标 maru）：历史下拉 + ... 核心集菜单 */}
+      <div className="relative flex shrink-0 items-center gap-1" ref={rootRef}>
+        <button
+          type="button"
+          aria-label="浏览历史"
+          aria-haspopup="menu"
+          aria-expanded={menu === 'history'}
+          className={`${buttonClass} ${menu === 'history' ? activeBtnClass : ''}`}
+          onClick={() => setMenu(value => (value === 'history' ? null : 'history'))}
+        >
+          <History size={15} strokeWidth={2} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          aria-label="更多操作"
+          aria-haspopup="menu"
+          aria-expanded={menu === 'more'}
+          className={`${buttonClass} ${menu === 'more' ? activeBtnClass : ''}`}
+          onClick={() => setMenu(value => (value === 'more' ? null : 'more'))}
+        >
+          <MoreVertical size={15} strokeWidth={2} aria-hidden="true" />
+        </button>
+        {menu !== null && (
+          <div
+            role="menu"
+            aria-label={menu === 'history' ? '历史记录菜单' : '更多操作菜单'}
+            className="absolute right-0 top-full z-20 mt-1 max-h-80 min-w-[232px] overflow-y-auto rounded-md border border-slate-200 bg-white py-1 shadow-pop dark:border-white/10 dark:bg-graphite-800"
+          >
+            {menu === 'history' ? (
+              recent.length === 0 ? (
+                <div className="px-3 py-2 text-xs text-slate-400 dark:text-slate-500">
+                  暂无浏览记录
+                </div>
+              ) : (
+                recent.map(entry => (
+                  <button
+                    key={entry.url}
+                    type="button"
+                    role="menuitem"
+                    className={menuRowClass}
+                    onClick={() => gotoEntry(entry)}
+                  >
+                    <span className="truncate">{entry.title || stripped(entry.url)}</span>
+                  </button>
+                ))
+              )
+            ) : (
+              <>
+                {moreItems.map(item => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="menuitem"
+                    disabled={item.disabled}
+                    className={`${menuRowClass} ${item.disabled ? disabledClass : ''}`}
+                    onClick={() => item.run()}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+                {menuRecent.length > 0 && (
+                  <>
+                    <div className="my-1 border-t border-slate-200 dark:border-white/10" aria-hidden="true" />
+                    <div className="px-2.5 py-1 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                      最近
+                    </div>
+                    {menuRecent.map(entry => (
+                      <button
+                        key={entry.url}
+                        type="button"
+                        role="menuitem"
+                        className={menuRowClass}
+                        onClick={() => gotoEntry(entry)}
+                      >
+                        <span className="truncate">{entry.title || stripped(entry.url)}</span>
+                      </button>
+                    ))}
+                  </>
+                )}
+                <div className="my-1 border-t border-slate-200 dark:border-white/10" aria-hidden="true" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={menuRowClass}
+                  onClick={() => {
+                    void openFeature('#/settings');
+                    closeMenu();
+                  }}
+                >
+                  设置
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

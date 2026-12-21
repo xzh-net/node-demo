@@ -71,7 +71,7 @@ export interface IpcMap {
   'browser:navigate': { args: [request: { url: string }]; result: { ok: true; tabId: string } };
   'browser:back': { args: []; result: { ok: boolean } };
   'browser:forward': { args: []; result: { ok: boolean } };
-  'browser:reload': { args: []; result: { ok: true } };
+  'browser:reload': { args: [options?: { hard?: boolean }]; result: { ok: true } };
   'history:list': { args: [limit?: number]; result: { entries: HistoryEntry[] } };
 
   // 终端（D12）：node-pty 在主进程持有真实 shell，xterm 在渲染端呈现；
