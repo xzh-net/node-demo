@@ -168,14 +168,20 @@ test('终端：竖栏开新标签、xterm 收到 shell 输出、可多开可关�
     await expect.poll(async () => (await probe()).buf, { timeout: 30_000 }).toBeGreaterThan(0);
     await expect.poll(async () => (await probe()).rows, { timeout: 8_000 }).toBeGreaterThan(0);
 
-    // 输入回环（剪贴板断言，不依赖 rows 渲染时机）：echo | clip → 主进程读剪贴板
-    await window.keyboard.type('echo shellbench-ok | clip\r');
-    let clip = '';
-    for (let i = 0; i < 20 && !clip.includes('shellbench-ok'); i++) {
-      await new Promise(resolve => setTimeout(resolve, 500));
-      clip = await app.evaluate(({ clipboard }) => clipboard.readText());
-    }
-    expect(clip).toContain('shellbench-ok');
+    // 输入回环（term:data 流断言，不依赖 rows 渲染时机，也不依赖系统剪贴板——
+    // 2026-12-21 机器级剪贴板卡死实证后去环境依赖）：命令行被 cmd 回显（第 1 次出现）
+    // + 执行输出（第 2 次出现）都在 pty 输出流里；≥2 = 输入到达且真实执行（丢输入 = 0 次）
+    await window.keyboard.type('echo shellbench-ok\r');
+    await expect
+      .poll(
+        () =>
+          window.evaluate(() => {
+            const buf = (window as unknown as { __termBuf?: string }).__termBuf ?? '';
+            return buf.split('shellbench-ok').length - 1;
+          }),
+        { timeout: 15000 },
+      )
+      .toBeGreaterThanOrEqual(2);
 
     // 再点 → 第二个终端（term-N 独立 pty）
     await rail.getByRole('button', { name: '终端' }).click();
