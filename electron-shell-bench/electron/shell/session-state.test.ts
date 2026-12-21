@@ -4,7 +4,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { clearSession, loadSession, saveSession, sanitizeSession } from './session-state.ts';
+import { clearSession, loadSession, saveSessionSync, sanitizeSession } from './session-state.ts';
 
 describe('sanitizeSession（纯净化）', () => {
   it('仅 http/https、去重、上限 20、坏值丢弃', () => {
@@ -40,9 +40,9 @@ describe('sanitizeSession（纯净化）', () => {
 });
 
 describe('session-state I/O（临时目录往返）', () => {
-  it('save → load 往返保持；clear 后读为空', async () => {
+  it('saveSessionSync → loadSession 往返保持；clear 后读为空', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'sb-session-'));
-    await saveSession(dir, { urls: ['https://a.example/'], activeUrl: 'https://a.example/' });
+    saveSessionSync(dir, { urls: ['https://a.example/'], activeUrl: 'https://a.example/' });
     expect(await loadSession(dir)).toEqual({
       urls: ['https://a.example/'],
       activeUrl: 'https://a.example/',
@@ -56,6 +56,20 @@ describe('session-state I/O（临时目录往返）', () => {
     expect((await loadSession(dir)).urls).toEqual([]);
     const { writeFile } = await import('node:fs/promises');
     await writeFile(join(dir, 'shellbench-session.json'), 'not-json', 'utf8');
+    expect((await loadSession(dir)).urls).toEqual([]);
+  });
+
+  it('saveSessionSync 覆盖写 + 往返（进程退出前必然完成的落盘路径）', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'sb-session-sync-'));
+    saveSessionSync(dir, { urls: ['https://sync.example/'], activeUrl: 'https://sync.example/' });
+    expect(await loadSession(dir)).toEqual({
+      urls: ['https://sync.example/'],
+      activeUrl: 'https://sync.example/',
+    });
+    // 覆盖写 + 清除
+    saveSessionSync(dir, { urls: ['https://two.example/'] });
+    expect((await loadSession(dir)).urls).toEqual(['https://two.example/']);
+    await clearSession(dir);
     expect((await loadSession(dir)).urls).toEqual([]);
   });
 });

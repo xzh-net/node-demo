@@ -4,8 +4,8 @@
 // - 只在 browser.restoreTabs=true 时读写（关闭即清，评审 Q6c）
 
 import { readFile, rm } from 'node:fs/promises';
+import { renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { atomicWriteFile } from './fs-safe.ts';
 import { logWarn } from './logging.ts';
 
 const FILE_NAME = 'shellbench-session.json';
@@ -75,13 +75,18 @@ export async function loadSession(userDataDir: string): Promise<SessionSnapshot>
   }
 }
 
-/** 写会话（写前再净化一次，防调用方直写未归一化值）。 */
-export async function saveSession(
-  userDataDir: string,
-  snapshot: SessionSnapshot,
-): Promise<void> {
+/**
+ * 同步写会话（唯一写入口）：退出冲刷的进程时序不等异步回调——
+ * 临时文件 + rename 两步必须都在处理器返回前完成，否则 rename 被截断、会话丢失
+ * （e2e 间歇失败实证的竞态）；防抖路径同样用它（文件极小，同步开销可忽略）。
+ */
+export function saveSessionSync(userDataDir: string, snapshot: SessionSnapshot): void {
   const clean = sanitizeSession(snapshot);
-  await atomicWriteFile(sessionFilePath(userDataDir), `${JSON.stringify(clean, null, 2)}\n`);
+  const target = sessionFilePath(userDataDir);
+  const tempPath = `${target}.tmp`;
+  rmSync(tempPath, { force: true });
+  writeFileSync(tempPath, `${JSON.stringify(clean, null, 2)}\n`, 'utf8');
+  renameSync(tempPath, target);
 }
 
 /** 清除会话文件（restoreTabs 关闭时，评审 Q6c——重开从当下重新积累）。 */

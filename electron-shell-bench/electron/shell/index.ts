@@ -35,7 +35,7 @@ import { isTrayActive, syncTrayToSettings, type TrayHost } from './tray.ts';
 import { Updater, registerUpdateHandlers } from './updater.ts';
 import { applyContentSecurityPolicy, createMainWindow, registerWindowHandlers } from './window.ts';
 import { loadWindowState } from './window-state.ts';
-import { clearSession, loadSession, saveSession } from './session-state.ts';
+import { clearSession, loadSession, saveSessionSync } from './session-state.ts';
 
 export type { FeatureSeed } from './surface/tab-registry.ts';
 
@@ -130,10 +130,15 @@ export function createShell(config: ShellConfig): ShellHandle {
     const active = snap.tabs.find(tab => tab.id === snap.activeId);
     // 评审 Q8：仅退出时激活的是 web 才持久化 activeUrl
     const activeUrl = active?.kind === 'web' && active.url !== undefined ? active.url : undefined;
-    void saveSession(
-      app.getPath('userData'),
-      activeUrl !== undefined ? { urls, activeUrl } : { urls },
-    ).catch(error => logWarn('session', String(error)));
+    try {
+      // 同步落盘（评审 Q6a）：退出时序不等异步回调，rename 必须当场完成
+      saveSessionSync(
+        app.getPath('userData'),
+        activeUrl !== undefined ? { urls, activeUrl } : { urls },
+      );
+    } catch (error) {
+      logWarn('session', String(error));
+    }
   };
   const scheduleSessionSave = (): void => {
     if (!store.get().browser.restoreTabs) return;
