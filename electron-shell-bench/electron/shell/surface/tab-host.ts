@@ -5,7 +5,7 @@
 // - 导航/标题/加载态事件回灌注册表（经 onNavState → registry.update → 推送）
 // - 打开新窗口/新标签一律走 safe-open 白名单
 
-import { app, BrowserWindow, WebContentsView, type WebContents } from 'electron';
+import { BrowserWindow, WebContentsView, type WebContents } from 'electron';
 import type { TabRecord, TabsSnapshot } from '../../../shared/tab.ts';
 import { ROW_HEIGHT } from '../../../shared/settings.ts';
 import { isDevtoolsUndocked } from '../devtools.ts';
@@ -107,17 +107,15 @@ export class TabHost {
       return { action: 'deny' };
     });
 
-    // web 视图内的 F12（dev 专属）：外部页面无渲染层代码，主进程输入拦截 →
-    // 与宿主 F12/菜单 Ctrl+Shift+I 汇入同一动态绑定状态机。
+    // web 视图内的 F12：外部页面无渲染层代码，主进程输入拦截 →
+    // 与宿主 F12/菜单 Ctrl+Shift+I 汇入同一动态绑定状态机（D17：全模式可用）。
     // 只拦 F12（Ctrl+Shift+I 归菜单加速器，避免双路径同按一次互相抵消）。
-    if (!app.isPackaged) {
-      contents.on('before-input-event', (event, input) => {
-        if (input.type === 'keyDown' && input.key === 'F12') {
-          event.preventDefault();
-          this.deps.toggleDevtools();
-        }
-      });
-    }
+    contents.on('before-input-event', (event, input) => {
+      if (input.type === 'keyDown' && input.key === 'F12') {
+        event.preventDefault();
+        this.deps.toggleDevtools();
+      }
+    });
 
     // 关闭调试面板后重新铺排（让位期间 bounds 由 Electron 停靠分栏管理）
     contents.on('devtools-closed', () => {

@@ -106,7 +106,8 @@ export async function createMainWindow(options: MainWindowOptions): Promise<Brow
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      devTools: app.isPackaged ? false : true,
+      // 开发者工具全模式可用（D17：用户裁定，dev/生产同形）
+      devTools: true,
       // 终端（D12）依赖 rAF 渲染循环：窗口被遮挡时 Chromium 默认暂停 rAF/定时器
       // → xterm DOM 渲染行永不刷新（实测空白、e2e 间歇挂）。桌面工具正确取舍：
       // 关闭后台节流，遮挡/失焦下渲染照常（代价仅后台耗电，可忽略）。

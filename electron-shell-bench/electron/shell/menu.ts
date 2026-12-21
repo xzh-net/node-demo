@@ -67,19 +67,15 @@ export function installAppMenu(options: AppMenuOptions = {}): void {
           label: item.label,
           click: () => options.navigate?.(item.route),
         })),
-        // 开发者工具仅 dev 构建存在（生产不占 Ctrl+Shift+I 加速器，方案甲"生产零占用"）。
+        // 开发者工具（D17：用户裁定全模式可用，dev/生产同形）。
         // 不用 role：role 只作用于宿主/焦点 wc，与动态绑定状态机不一致——
         // 自定义项 + 默认加速器 CmdOrCtrl+Shift+I，点击汇入同一 toggle（目标=当前激活页）。
         // F12 由渲染端/视图输入拦截独占（e2e 可测路径），不在此绑定。
-        ...(app.isPackaged
-          ? []
-          : [
-              {
-                label: '切换开发人员工具',
-                accelerator: 'CommandOrCtrl+Shift+I',
-                click: () => options.toggleDevtools?.(),
-              },
-            ]),
+        {
+          label: '切换开发人员工具',
+          accelerator: 'CommandOrCtrl+Shift+I',
+          click: () => options.toggleDevtools?.(),
+        },
         { type: 'separator' },
         // 关于 = 打开设置页「关于」分类（D9：原生关于/检查更新对话框移除，
         // 版本与运行时信息改在设置-关于展示；检查更新入口后续随更新通道回归）

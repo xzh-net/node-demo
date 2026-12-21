@@ -4,7 +4,9 @@
 // 运行方式：npm run test:e2e（会先 build；直接 npm run e2e 需要已有构建产物）。
 
 import { mkdtemp, readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
 import type { TabsSnapshot } from '../shared/tab.ts';
@@ -138,14 +140,22 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     await expect(window.getByLabel('地址栏')).toHaveValue('');
     expect(afterOpen.activeId).toBe(webTab?.id); // 新标签自动激活
 
-    // 地址导航通道仍可用（地址栏 UI 已随 D11 移除）：直接走 browser:navigate 契约
-    await invokeOn(window, 'browser:navigate', { url: 'localhost:5173' });
-    await expect
-      .poll(async () => {
-        const snapshot = (await invokeOn(window, 'tabs:get')) as unknown as TabsSnapshot;
-        return snapshot.tabs.find(tab => tab.kind === 'web')?.url ?? '';
-      })
-      .toContain('http://localhost:5173');
+    // 地址导航通道仍可用（D11 地址栏移除后走 browser:navigate 契约）：
+    // 自起本地 HTTP 服务作为导航目标——不依赖外部 dev 服务器存活（环境隔离，评审修正）
+    const navServer = createServer((_req, res) => res.end('<html>nav-ok</html>'));
+    await new Promise<void>(resolve => navServer.listen(0, resolve));
+    const navPort = (navServer.address() as AddressInfo).port;
+    try {
+      await invokeOn(window, 'browser:navigate', { url: `localhost:${navPort}` });
+      await expect
+        .poll(async () => {
+          const snapshot = (await invokeOn(window, 'tabs:get')) as unknown as TabsSnapshot;
+          return snapshot.tabs.find(tab => tab.kind === 'web')?.url ?? '';
+        })
+        .toContain(`http://localhost:${navPort}`);
+    } finally {
+      await new Promise<void>(resolve => navServer.close(() => resolve()));
+    }
 
     // 关闭 web 标签（最后一个标签 = web，其关闭按钮）→ 回落 feature
     await window.getByRole('tab').last().getByRole('button').click();
@@ -360,8 +370,8 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     };
     expect(menus.items.map(item => item.label)).toEqual(['视图', '帮助']);
 
-    // 帮助子菜单形状锁（D9）：业务导航项（工作台等）已移除、检查更新未回归——
-    // dev 构建 = 开发人员工具（生产为 []）+ 关于；结构变化时此断言先行暴露
+    // 帮助子菜单形状锁（D9/D17）：业务导航项（工作台等）已移除、检查更新未回归，
+    // 开发者工具全模式可用（dev/生产同形）——结构变化时此断言先行暴露
     const helpItems = await app.evaluate(({ Menu }) => {
       const help = Menu.getApplicationMenu()?.items.find(item => item.label === '帮助');
       return (help?.submenu?.items ?? [])
@@ -381,7 +391,7 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     expect(viewAccels).toContain('zoomin=CommandOrControl+='); // 主键盘 = 键
     expect(viewAccels).toContain('zoomin=CommandOrControl+numadd'); // 小键盘 +
     expect(viewAccels).toContain('zoomout=CommandOrControl+numsub'); // 小键盘 -
-    // 末步点击：帮助 → 直弹二级子菜单（dev 构建：切换开发人员工具 + 关于，无三级；
+    // 末步点击：帮助 → 直弹二级子菜单（切换开发人员工具 + 关于，全模式同形，无三级；
     // 业务导航项已随 D9 移除，检查更新入口暂未回归）其后清理只有 app.close
     await window.getByText('帮助', { exact: true }).click();
   } finally {

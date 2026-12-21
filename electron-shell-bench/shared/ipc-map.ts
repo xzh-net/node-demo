@@ -16,7 +16,7 @@ export interface AppInfo {
   v8: string;
   /** 操作系统详情：`${os.type()} ${os.arch()} ${os.release()}`（如 Windows_NT x64 10.0.x） */
   os: string;
-  /** 打包态判定：渲染端据此决定是否挂 F12 等 dev 专属键位（生产零占用） */
+  /** 打包态判定（展示/诊断用；开发者工具不再按此分流——D17 全模式可用） */
   packaged: boolean;
 }
 
@@ -35,7 +35,7 @@ export interface SettingsPayload {
 
 export interface IpcMap {
   'app:info': { args: []; result: AppInfo };
-  // dev 专属：切换开发者工具（动态绑定——目标=当前激活页，停靠窗口内 Dock side 用户自选；主进程按 isPackaged 把关）
+  // 切换开发者工具（动态绑定——目标=当前激活页，停靠窗口内 Dock side 用户自选；D17 全模式可用）
   'app:toggle-devtools': { args: []; result: DevtoolsState };
   // 查询调试工具状态（e2e/未来 UI 指示器用；生产恒 { open: false, target: null }）
   'app:devtools-state': { args: []; result: DevtoolsState };

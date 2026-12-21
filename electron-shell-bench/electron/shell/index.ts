@@ -158,14 +158,10 @@ export function createShell(config: ShellConfig): ShellHandle {
     packaged: app.isPackaged,
   }));
 
-  // dev 专属：F12（渲染端 keydown → 此通道）/ 菜单 Ctrl+Shift+I → 同一状态机。
+  // F12（渲染端 keydown → 此通道）/ 菜单 Ctrl+Shift+I → 同一状态机（D17：全模式可用）。
   // 动态绑定：目标 = 当前激活页（web 标签 → 该视图；否则宿主）；
   // 布局记忆：打开不传 mode → Electron last-used 恢复用户 Dock side 选择（devtools.ts 头注释有证据链）。
-  // 生产双重把关：渲染端按 app:info.packaged 不挂监听 + 这里 isPackaged 直接拒绝。
-  defineHandler('app:toggle-devtools', () => {
-    if (app.isPackaged) return { open: false, target: null };
-    return devtools.toggle();
-  });
+  defineHandler('app:toggle-devtools', () => devtools.toggle());
 
   defineHandler('app:devtools-state', () => devtools.getState());
 
@@ -236,9 +232,7 @@ export function createShell(config: ShellConfig): ShellHandle {
         sendEvent('app:navigate', { route, ...navigateOptions }),
       helpNavigation: config.helpNavigation,
       // 帮助/视图→切换开发人员工具：与 F12 同一状态机（Ctrl+Shift+I 加速器在此项上）
-      toggleDevtools: () => {
-        if (!app.isPackaged) devtools.toggle();
-      },
+      toggleDevtools: () => devtools.toggle(),
     });
     installContextMenu();
 
@@ -258,9 +252,7 @@ export function createShell(config: ShellConfig): ShellHandle {
       railWidth: RAIL_WIDTH,
       registry: tabRegistry,
       // web 视图内的 F12（外部页面无渲染层代码，主进程 before-input 拦截 → 同一状态机）
-      toggleDevtools: () => {
-        if (!app.isPackaged) devtools.toggle();
-      },
+      toggleDevtools: () => devtools.toggle(),
       // 视图实底色（与 tailwind token 一致：graphite-900 / mist）——消除切换首帧闪烁
       backgroundColor: () => {
         const theme = store.get().appearance.theme;

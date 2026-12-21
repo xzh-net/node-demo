@@ -113,8 +113,7 @@ export default function App() {
   const theme = useSettingsStore(state => state.settings?.appearance.theme);
   const newTabCombo = useSettingsStore(state => state.settings?.shortcuts.newTab);
 
-  // devtools 可用性（生产 false → 不挂任何 dev 专属键位）+ 状态区展示用的版本信息
-  const [devtoolsAvailable, setDevtoolsAvailable] = useState<boolean | null>(null);
+  // 状态区展示用的版本信息
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
 
   // ── 订阅主进程事件 + 首次拉取（镜像模式：只接受权威推送）──
@@ -131,11 +130,8 @@ export default function App() {
       .then(result => setMaximized(result.maximized));
     void window.shellbench
       .invoke('app:info')
-      .then(info => {
-        setAppInfo(info);
-        setDevtoolsAvailable(!info.packaged);
-      })
-      .catch(() => setDevtoolsAvailable(false));
+      .then(info => setAppInfo(info))
+      .catch(() => undefined);
     return () => disposers.forEach(dispose => dispose());
   }, [applySnapshot, setMaximized, applyPayload]);
 
@@ -191,12 +187,11 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [newTabCombo, openTab]);
 
-  // ── dev 专属：F12 切换开发者工具（方案甲）。
+  // ── F12 切换开发者工具（D17：全模式可用，dev/生产同形）。
   // 走渲染端 keydown → IPC，而不是 before-input-event/菜单加速器：
   // 合成键盘事件（e2e）到不了浏览器侧输入管线，只有渲染端路径可自动化验证；
-  // 菜单只保留默认 Ctrl+Shift+I，两键互不重叠；生产（packaged）不挂监听 = 零占用。 ──
+  // 菜单只保留默认 Ctrl+Shift+I，两键互不重叠。 ──
   useEffect(() => {
-    if (!devtoolsAvailable) return;
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'F12') return;
       event.preventDefault();
@@ -204,7 +199,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [devtoolsAvailable]);
+  }, []);
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-mist text-graphite dark:bg-graphite-900 dark:text-slate-200">
