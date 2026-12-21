@@ -10,6 +10,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Command, House, Moon, Plus, SlidersHorizontal, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useSettingsStore } from '../settings/store.ts';
+import { reportIpcError } from './errors.ts';
 import { useShellStore } from './store.ts';
 import { useOccluder } from './useOccluder.ts';
 
@@ -39,7 +40,7 @@ const COMMANDS: readonly QuickCommand[] = [
     icon: SlidersHorizontal,
     run: () => gotoRoute('#/settings'),
   },
-  { id: 'new-tab', group: 'open', label: '新建标签', hint: '打开新标签页', icon: Plus, run: () => void useShellStore.getState().openTab() },
+  { id: 'new-tab', group: 'open', label: '新建标签', hint: '打开新标签页', icon: Plus, run: () => { void useShellStore.getState().openTab().catch(reportIpcError); } },
   {
     id: 'theme',
     group: 'action',

@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 import {
   DEFAULT_SETTINGS,
   mergeSettingsPatch,
+  parseSettingsFile,
   sanitizeSettings,
   SHELL_SECTIONS,
 } from '../../shared/settings.ts';
@@ -35,7 +36,7 @@ export class SettingsStore {
     await this.sweepStaleTempFiles().catch(() => undefined);
     try {
       const text = await readFile(this.filePath, 'utf8');
-      this.data = sanitizeSettings(JSON.parse(text));
+      this.data = parseSettingsFile(text); // 净化 + 按文件版本的一次性迁移（v2）
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code !== 'ENOENT') {

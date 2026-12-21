@@ -8,8 +8,8 @@ import { join } from 'node:path';
 import { expect, test, _electron as electron } from '@playwright/test';
 import { waitForMainWindow } from './helpers.ts';
 
-// 主题适配回归（D15）：settings:update 切主题 → 容器底色类与 xterm viewport 背景同步切换。
-// viewport 背景由 xterm 的 onChangeColors 写入 style（源码实证），computed 值可直接断言。
+// 主题适配回归（D15）：settings:update 切主题 → 容器底色类同步切换；
+// viewport 恒为透明（index.css 覆盖——xterm v6 不把主题底写进 viewport），底色由容器提供。
 test('终端背景随主题切换：容器类与 xterm viewport 背景同步', async () => {
   const userData = await mkdtemp(join(tmpdir(), 'shellbench-termtheme-'));
   const app = await electron.launch({

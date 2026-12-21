@@ -1,12 +1,14 @@
 // 设置（AppSettings）：分区 schema + sanitize（信任边界）。
-// 策略是"净化即迁移"——不维护版本化 migration 框架：
-// 未知字段丢弃、越界回落、坏枚举回默认、遗留旧值在 coerce 过程中顺手改写。
-// 这样磁盘上的任何历史状态都能被一次性拉回合法形状。
+// 策略是"净化即迁移"（形状层面）——不维护版本化 migration 框架：
+// 未知字段丢弃、越界回落、坏枚举回默认、形状级遗留值在 coerce 过程中顺手改写。
+// **值级**遗留改写（如旧出厂默认 example.com）不走 sanitize：由 parseSettingsFile
+// 按文件 version 一次性触发（v2 起）——sanitize 恒不改写用户显式设置的值。
 
 import { asEnum, asBool, asNonEmptyString, clampNumber } from './coerce.ts';
 import { isReservedShortcut } from './shortcuts.ts';
 
-export const SETTINGS_VERSION = 1 as const;
+// v1：初始 schema；v2：example.com 遗留值迁移改为按文件版本触发的一次性迁移
+export const SETTINGS_VERSION = 2 as const;
 
 const THEMES = ['light', 'dark', 'system'] as const;
 const CLOSE_BEHAVIORS = ['exit', 'tray'] as const;
@@ -122,11 +124,6 @@ export function sanitizeSettings(input: unknown, base: AppSettings = DEFAULT_SET
   const themeRaw = appearance.theme === 'auto' ? 'system' : appearance.theme;
   const closeRaw = windowSection.closeBehavior === 'quit' ? 'exit' : windowSection.closeBehavior;
   const newTab = asNonEmptyString(shortcutSection.newTab, base.shortcuts.newTab).slice(0, 32);
-  // D13 遗留值迁移：旧出厂默认 example.com（含已持久化的旧配置）→ 空白新标签页
-  const homepageRaw =
-    browserSection.homepage === 'https://example.com/' || browserSection.homepage === 'https://example.com'
-      ? ''
-      : browserSection.homepage;
 
   return {
     version: SETTINGS_VERSION,
@@ -140,7 +137,7 @@ export function sanitizeSettings(input: unknown, base: AppSettings = DEFAULT_SET
       autoCheck: asBool(updateSection.autoCheck, base.update.autoCheck),
     },
     browser: {
-      homepage: asHomepage(homepageRaw, base.browser.homepage),
+      homepage: asHomepage(browserSection.homepage, base.browser.homepage),
       maxTabs: clampNumber(browserSection.maxTabs, 1, 30, base.browser.maxTabs),
     },
     shortcuts: {
@@ -160,4 +157,27 @@ export function mergeSettingsPatch(base: AppSettings, patch: SettingsPatch): App
     browser: { ...base.browser, ...(patch.browser ?? {}) },
     shortcuts: { ...base.shortcuts, ...(patch.shortcuts ?? {}) },
   };
+}
+
+/**
+ * 读盘解析：净化 + **一次性遗留值迁移**（按文件 version 触发）。
+ * - sanitize 只做形状净化，永不改写用户显式设置的值（评审：迁移不能每次 sanitize 都跑）
+ * - 文件 version < SETTINGS_VERSION → 跑 migrateLegacySettings（旧出厂默认 → 空白）
+ * - 降级场景（文件版本高于当前）不迁移；缺 version 字段的更老文件按旧版处理
+ */
+export function parseSettingsFile(text: string): AppSettings {
+  const raw = asRecord(JSON.parse(text));
+  const fileVersion = typeof raw.version === 'number' ? raw.version : 0;
+  const sanitized = sanitizeSettings(raw);
+  if (fileVersion >= SETTINGS_VERSION) return sanitized;
+  return migrateLegacySettings(sanitized);
+}
+
+/** v1→v2：旧出厂默认 example.com → 空白新标签页（一次性；此后显式设置保留）。 */
+function migrateLegacySettings(settings: AppSettings): AppSettings {
+  // sanitize 已把无尾斜杠形式归一为带斜杠（URL.toString()），这里只需单分支
+  if (settings.browser.homepage === 'https://example.com/') {
+    return { ...settings, browser: { ...settings.browser, homepage: '' } };
+  }
+  return settings;
 }

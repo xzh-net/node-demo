@@ -2,10 +2,11 @@
 // 每标签一个实例，父级 keep-alive（display 切换不卸载）→ 订阅与屏幕缓冲不丢。
 // 首屏输出不丢的顺序保证：先订阅 term:data，再 term:spawn（pty 此刻才开始吐数据）。
 // 聚焦与渲染（修复"打开终端不好用"）：激活即 focus（打开与切回标签都直接可打字）；
-// 数据写入完成即 refresh 强制绘制——后台/未聚焦窗口的 rAF 节流会拖延 DOM 渲染行
-// （实测空白数秒，点击后才刷出）。
+// 数据写入完成按帧合并强制绘制（高频输出不刷 repaint 风暴）——后台/未聚焦窗口的
+// rAF 节流会拖延 DOM 渲染行（实测空白数秒，点击后才刷出）；rows 仍空时 300ms 自愈。
 // 配色按主题适配（D15）：palette 见 terminal-theme.ts（token 单一来源），
-// keep-alive 实例随 settings 主题热切换 options.theme（viewport 背景即时跟随）。
+// keep-alive 实例随 settings 主题热切换 options.theme；底色由容器类驱动
+// （xterm 不把主题底写进 .xterm-viewport，viewport 已透明化——见 index.css）。
 
 import { useEffect, useMemo, useRef } from 'react';
 import { Terminal } from '@xterm/xterm';
@@ -47,17 +48,32 @@ export function TerminalView({ tabId, active }: { tabId: string; active: boolean
     fit.fit();
     termRef.current = term;
 
+    // 按帧合并的强制绘制（数据回调里直接 refresh 会在高频输出时形成 repaint 风暴）
+    let paintScheduled = false;
+    const schedulePaint = (): void => {
+      if (paintScheduled) return;
+      paintScheduled = true;
+      requestAnimationFrame(() => {
+        paintScheduled = false;
+        term.refresh(0, term.rows - 1);
+      });
+    };
+    // effect 清理标记：StrictMode 双挂载 / HMR 重挂时，首个实例的 spawn 链不再发起
+    let disposed = false;
+
     // 顺序关键：先订阅、后 spawn（见文件头注释）
     const disposeData = window.shellbench.on('term:data', payload => {
       if (payload.tabId !== tabId) return;
-      // 写入完成即强制绘制；300ms 后 rows 仍空且焦点在本终端 → 自愈：
-      // RenderDebouncer 的帧 id 可能因"首刷落在窗口未显示阶段"悬空（后续 refresh 全部早退），
-      // blur/focus 走 handleBlur 的全量直绘绕开 debouncer（健康路径 rows 非空 → 不触发）
       term.write(payload.data, () => {
-        term.refresh(0, term.rows - 1);
+        // 强制绘制按帧合并：高频输出（大文件灌入）不每 chunk 全量 repaint
+        schedulePaint();
+        // 自愈只在「无行可绘」（绘制死锁特征）时挂：300ms 后 rows 仍空且焦点在本终端
+        // → blur/focus 走 handleBlur 的全量直绘绕开 debouncer（健康路径不产生定时器）
+        const rows = container.querySelector('.xterm-rows');
+        if ((rows?.textContent ?? '').trim().length !== 0) return;
         window.setTimeout(() => {
-          const rows = container.querySelector('.xterm-rows');
-          if ((rows?.textContent ?? '').trim().length === 0 && container.contains(document.activeElement)) {
+          const now = container.querySelector('.xterm-rows');
+          if ((now?.textContent ?? '').trim().length === 0 && container.contains(document.activeElement)) {
             term.blur();
             term.focus();
           }
@@ -78,6 +94,8 @@ export function TerminalView({ tabId, active }: { tabId: string; active: boolean
       });
     void (async () => {
       await waitForFrames(2);
+      // effect 已清理（StrictMode 双挂载 / HMR 重挂）：不再 spawn，避免多余 pty 抖动
+      if (disposed) return;
       await window.shellbench
         .invoke('term:spawn', { tabId, cols: term.cols, rows: term.rows })
         .catch(() => undefined);
@@ -99,6 +117,7 @@ export function TerminalView({ tabId, active }: { tabId: string; active: boolean
     observer.observe(container);
 
     return () => {
+      disposed = true;
       disposeData();
       inputDisposable.dispose();
       observer.disconnect();
@@ -108,8 +127,7 @@ export function TerminalView({ tabId, active }: { tabId: string; active: boolean
     };
   }, [tabId]);
 
-  // 主题热切换：keep-alive 实例不重建，直接换 options.theme
-  // （xterm 经 onChangeColors 把背景写进 .xterm-viewport，即时跟随）
+  // 主题热切换：keep-alive 实例不重建，直接换 options.theme（底色由容器类驱动）
   useEffect(() => {
     if (termRef.current) termRef.current.options.theme = palette.xterm;
   }, [palette]);

@@ -1,10 +1,12 @@
-// 地址栏行（D12 回归，仅 web 标签显示——由 App 按激活标签类型条件渲染）：
+// 地址栏行（D12 回归，仅 web 标签显示——由 App 按激活标签类型条件渲染，
+// 因此本组件内无需再判 web，禁用态直接取导航能力位）：
 // 前进/后退/刷新 + 地址输入，"之前的浏览器界面"。
 // 输入归一化在主进程 browser-nav.ts（唯一规则源）；本组件只负责采集与状态展示。
-// 视觉：地址输入用等宽字体（地址即代码），图标全部 lucide 线性图标。
+// 视觉：胶囊输入（D13：rounded-full 外框 + 框内地球图标，sans 占位），图标全部 lucide 线性图标。
 
 import { ArrowLeft, ArrowRight, Globe, Loader2, RotateCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { reportIpcError } from './errors.ts';
 import { useShellStore } from './store.ts';
 
 export function Navbar() {
@@ -16,20 +18,17 @@ export function Navbar() {
   const forward = useShellStore(state => state.forward);
   const reload = useShellStore(state => state.reload);
 
-  const isWeb = activeTab?.kind === 'web';
   const [input, setInput] = useState('');
 
   // 跟随激活标签的地址（外部导航、后退前进都会同步回输入框）
   useEffect(() => {
-    setInput(isWeb ? (activeTab?.url ?? '') : '');
-  }, [activeTab?.url, isWeb]);
+    setInput(activeTab?.url ?? '');
+  }, [activeTab?.url]);
 
   const submit = (): void => {
     const value = input.trim();
     if (!value) return;
-    void navigate(value).catch((error: unknown) => {
-      window.alert(String(error).replace(/^Error:\s*/, ''));
-    });
+    void navigate(value).catch(reportIpcError);
   };
 
   const buttonClass =
@@ -40,13 +39,13 @@ export function Navbar() {
       className="flex h-full items-center gap-1.5 border-b border-slate-200/80 bg-white px-2 dark:border-white/10 dark:bg-graphite-800"
       data-testid="navbar"
     >
-      <button type="button" aria-label="后退" className={buttonClass} disabled={!isWeb || !activeTab?.canGoBack} onClick={() => void back()}>
+      <button type="button" aria-label="后退" className={buttonClass} disabled={!activeTab?.canGoBack} onClick={() => void back()}>
         <ArrowLeft size={15} strokeWidth={2} aria-hidden="true" />
       </button>
-      <button type="button" aria-label="前进" className={buttonClass} disabled={!isWeb || !activeTab?.canGoForward} onClick={() => void forward()}>
+      <button type="button" aria-label="前进" className={buttonClass} disabled={!activeTab?.canGoForward} onClick={() => void forward()}>
         <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
       </button>
-      <button type="button" aria-label="刷新" className={buttonClass} disabled={!isWeb} onClick={() => void reload()}>
+      <button type="button" aria-label="刷新" className={buttonClass} onClick={() => void reload()}>
         {activeTab?.loading ? (
           <Loader2 size={15} strokeWidth={2} className="animate-spin" aria-hidden="true" />
         ) : (

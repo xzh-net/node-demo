@@ -5,6 +5,7 @@
 // 占位项（无 route）点击 no-op。整栏 no-drag（紧邻拖拽区，显式豁免）。
 
 import { RAIL_WIDTH } from '../../../shared/settings.ts';
+import { reportIpcError } from './errors.ts';
 import { useShellStore } from './store.ts';
 import { RAIL_ITEMS, RAIL_SETTINGS_ITEM, type RailItem } from './rail-items.ts';
 
@@ -31,7 +32,7 @@ export function Rail({ route }: { route: string }) {
       return;
     }
     if (item.action === 'new-web-tab') {
-      void openTab(); // D12：网页 = 每次点击开新标签（默认 homepage）
+      void openTab().catch(reportIpcError); // D12：网页 = 每次点击开新标签；上限等拒绝要有反馈
       return;
     }
     if (item.action === 'new-terminal') {

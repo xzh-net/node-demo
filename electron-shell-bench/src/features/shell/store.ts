@@ -80,7 +80,3 @@ export const useShellStore = create<ShellState>((set, get) => ({
     await window.shellbench.invoke('browser:reload');
   },
 }));
-
-export function selectActiveTab(state: ShellState): TabRecord | null {
-  return state.tabs.find(tab => tab.id === state.activeId) ?? null;
-}

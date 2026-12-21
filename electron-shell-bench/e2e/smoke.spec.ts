@@ -360,6 +360,16 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     };
     expect(menus.items.map(item => item.label)).toEqual(['视图', '帮助']);
 
+    // 帮助子菜单形状锁（D9）：业务导航项（工作台等）已移除、检查更新未回归——
+    // dev 构建 = 开发人员工具（生产为 []）+ 关于；结构变化时此断言先行暴露
+    const helpItems = await app.evaluate(({ Menu }) => {
+      const help = Menu.getApplicationMenu()?.items.find(item => item.label === '帮助');
+      return (help?.submenu?.items ?? [])
+        .filter(item => item.type !== 'separator')
+        .map(item => item.label);
+    });
+    expect(helpItems).toEqual(['切换开发人员工具', '关于']);
+
     // 放大快捷键回归（根因与实测见 开发规范 §9）：zoomIn 默认 CommandOrControl+Plus
     // 在 Windows 不匹配主键盘 Ctrl+=、小键盘 +/- 是独立虚拟键未挂——必须显式补挂。
     // 合成键盘事件到不了菜单加速器管线（e2e 实测），只能断言配置存在性。
@@ -371,7 +381,8 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     expect(viewAccels).toContain('zoomin=CommandOrControl+='); // 主键盘 = 键
     expect(viewAccels).toContain('zoomin=CommandOrControl+numadd'); // 小键盘 +
     expect(viewAccels).toContain('zoomout=CommandOrControl+numsub'); // 小键盘 -
-    // 末步点击：帮助 → 直弹二级子菜单（工作台/切换开发人员工具/检查更新/关于，无三级；其后清理只有 app.close）
+    // 末步点击：帮助 → 直弹二级子菜单（dev 构建：切换开发人员工具 + 关于，无三级；
+    // 业务导航项已随 D9 移除，检查更新入口暂未回归）其后清理只有 app.close
     await window.getByText('帮助', { exact: true }).click();
   } finally {
     await app.close();

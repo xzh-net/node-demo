@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SETTINGS,
   mergeSettingsPatch,
+  parseSettingsFile,
   sanitizeSettings,
+  SETTINGS_VERSION,
 } from './settings.ts';
 
 describe('sanitizeSettings（信任边界）', () => {
   it('合法输入原样通过（全分区）', () => {
     const valid = {
-      version: 1,
+      version: SETTINGS_VERSION,
       appearance: { theme: 'dark' },
       window: { closeBehavior: 'tray' },
       update: { autoCheck: false },
@@ -71,12 +73,13 @@ describe('sanitizeSettings（信任边界）', () => {
     expect(sanitizeSettings({ browser: { homepage: '' } }).browser.homepage).toBe('');
   });
 
-  it('旧默认 example.com 迁移为空白（D13 遗留值迁移：已持久化的旧配置不再预载示例站）', () => {
+  it('example.com 不由 sanitize 改写（一次性迁移职责已移交 parseSettingsFile）', () => {
+    // sanitize 只做形状净化；旧默认 example.com 的改写由读盘时按文件版本触发（v2 一次性迁移）
     expect(sanitizeSettings({ browser: { homepage: 'https://example.com/' } }).browser.homepage).toBe(
-      '',
+      'https://example.com/',
     );
     expect(sanitizeSettings({ browser: { homepage: 'https://example.com' } }).browser.homepage).toBe(
-      '',
+      'https://example.com/',
     );
   });
 
@@ -114,5 +117,44 @@ describe('mergeSettingsPatch（分区浅合并）', () => {
     });
     const merged = mergeSettingsPatch(base, {});
     expect(merged).toEqual(base);
+  });
+});
+
+describe('parseSettingsFile（读盘 + 一次性迁移，v2）', () => {
+  it('旧版本文件（version < SETTINGS_VERSION）的 example.com 迁移为空白', () => {
+    const legacy = JSON.stringify({
+      version: 1,
+      browser: { homepage: 'https://example.com/' },
+    });
+    expect(parseSettingsFile(legacy).browser.homepage).toBe('');
+  });
+
+  it('无 version 字段的更老文件按旧版处理（同样触发迁移）', () => {
+    const ancient = JSON.stringify({ browser: { homepage: 'https://example.com/' } });
+    expect(parseSettingsFile(ancient).browser.homepage).toBe('');
+  });
+
+  it('当前版本文件保留显式 example.com（迁移只跑一次，用户输入不被静默重置）', () => {
+    const current = JSON.stringify({
+      version: SETTINGS_VERSION,
+      browser: { homepage: 'https://example.com/' },
+    });
+    expect(parseSettingsFile(current).browser.homepage).toBe('https://example.com/');
+  });
+
+  it('版本高于当前（降级场景）不迁移', () => {
+    const future = JSON.stringify({
+      version: SETTINGS_VERSION + 1,
+      browser: { homepage: 'https://example.com/' },
+    });
+    expect(parseSettingsFile(future).browser.homepage).toBe('https://example.com/');
+  });
+
+  it('旧版本文件的正常值不受迁移影响', () => {
+    const legacy = JSON.stringify({
+      version: 1,
+      browser: { homepage: 'https://ok.example/' },
+    });
+    expect(parseSettingsFile(legacy).browser.homepage).toBe('https://ok.example/');
   });
 });

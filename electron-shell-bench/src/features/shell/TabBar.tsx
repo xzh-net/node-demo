@@ -5,6 +5,7 @@
 
 import { Terminal, X } from 'lucide-react';
 import type { TabRecord } from '../../../shared/tab.ts';
+import { reportIpcError } from './errors.ts';
 import { useShellStore } from './store.ts';
 
 function Favicon({ tab }: { tab: TabRecord }) {
@@ -48,10 +49,7 @@ export function TabBar() {
   };
 
   const handleError = (action: () => Promise<void>): void => {
-    void action().catch((error: unknown) => {
-      console.error('[shellbench] 标签操作失败：', error);
-      window.alert(String(error).replace(/^Error:\s*/, ''));
-    });
+    void action().catch(reportIpcError);
   };
 
   return (

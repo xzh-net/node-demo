@@ -1,4 +1,4 @@
-// 壳框架：固定 chrome = 标题栏 / 标签栏（总高 CHROME_HEIGHT）+ 左侧竖栏（RAIL_WIDTH）；
+// 壳框架：固定 chrome = 标题栏 / 标签栏（各 ROW_HEIGHT，两行总高 CHROME_HEIGHT）+ 左侧竖栏（RAIL_WIDTH）；
 // 地址栏行仅 web 标签激活时渲染（D12，top = CHROME_HEIGHT + ROW_HEIGHT）
 // + hash 路由 + 错误边界 + 主进程状态订阅。
 // 视觉系统（方案 A）：仪表台调性——石墨蓝机身、信号青主色、琥珀读数；
@@ -21,6 +21,7 @@ import { useShellStore } from './features/shell/store.ts';
 import { TitlebarMenus } from './features/shell/TitlebarMenus.tsx';
 import { TitlebarPills } from './features/shell/TitlebarPills.tsx';
 import { Logo } from './components/Logo.tsx';
+import { reportIpcError } from './features/shell/errors.ts';
 import { getPages, registerPage, unregisterPage } from './page-registry.ts';
 
 // 壳自带的设置页在框架侧注册；业务页面在 src/pages/index.ts 注册（成对约定见 page-registry.ts）
@@ -183,9 +184,7 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (matchesShortcut(event, newTabCombo)) {
         event.preventDefault();
-        void openTab().catch((error: unknown) => {
-          window.alert(String(error).replace(/^Error:\s*/, ''));
-        });
+        void openTab().catch(reportIpcError);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -258,17 +257,17 @@ export default function App() {
           {/* 内容区：feature 页在此渲染；激活 web 标签时 WebContentsView 覆盖此区域（已让出竖栏宽度） */}
           <main className="min-h-0 flex-1 overflow-auto bg-mist dark:bg-graphite-900">
             <ErrorBoundary>
-          {renderPage(route, activeTab?.kind !== 'terminal')}
-          {terminalTabs.map(tab => (
-            <div
-              key={tab.id}
-              className="h-full"
-              style={{ display: tab.id === activeId ? 'block' : 'none' }}
-            >
-              <TerminalView tabId={tab.id} active={tab.id === activeId} />
-            </div>
-          ))}
-        </ErrorBoundary>
+              {renderPage(route, activeTab?.kind !== 'terminal')}
+              {terminalTabs.map(tab => (
+                <div
+                  key={tab.id}
+                  className="h-full"
+                  style={{ display: tab.id === activeId ? 'block' : 'none' }}
+                >
+                  <TerminalView tabId={tab.id} active={tab.id === activeId} />
+                </div>
+              ))}
+            </ErrorBoundary>
           </main>
         </div>
       </div>

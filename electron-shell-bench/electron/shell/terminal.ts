@@ -35,10 +35,18 @@ export class TerminalManager {
     const pty = ptySpawn(shell, [], { name: 'xterm-color', cols, rows, cwd, env });
     pty.onData(data => this.deps.sendData(tabId, data));
     pty.onExit(() => {
+      // 身份校验：只处理「当前注册的这个 pty」的退出——重入 spawn 先杀旧再开新，
+      // 旧 pty 的异步退出若不校验会误删新 pty（键盘失灵）并误报「已退出」（评审 Critical）
+      if (this.ptys.get(tabId) !== pty) return;
       this.ptys.delete(tabId);
       this.deps.onExit(tabId);
     });
     this.ptys.set(tabId, pty);
+  }
+
+  /** 观测：该标签当前是否持有存活 pty（单测/诊断用）。 */
+  has(tabId: string): boolean {
+    return this.ptys.has(tabId);
   }
 
   input(tabId: string, data: string): void {
