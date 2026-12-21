@@ -25,6 +25,8 @@ export interface TabHostDeps {
   toggleDevtools(): void;
   /** 视图实底色（按当前主题解析）——消除切换首帧透出底下的闪烁（electron#43961 社区修法） */
   backgroundColor(): string;
+  /** 界面缩放因子（D18，settings.appearance.zoom/100 同源）——bounds 让位量随其缩放（评审 Q2） */
+  zoom(): number;
 }
 
 function navigationState(contents: WebContents): { canGoBack: boolean; canGoForward: boolean } {
@@ -210,6 +212,6 @@ export class TabHost {
       this.deps.registry.active()?.kind === 'web'
         ? this.deps.chromeHeight + ROW_HEIGHT
         : this.deps.chromeHeight;
-    view.setBounds(computeViewBounds([width, height], top, this.deps.railWidth));
+    view.setBounds(computeViewBounds([width, height], top, this.deps.railWidth, this.deps.zoom()));
   }
 }

@@ -12,7 +12,7 @@ import os from 'node:os';
 import type { InvokeChannel } from '../../shared/ipc-channels.ts';
 import type { ChannelHandler } from '../../shared/ipc.ts';
 import type { SettingsPayload } from '../../shared/ipc-map.ts';
-import { CHROME_HEIGHT, RAIL_WIDTH, SHELL_SECTIONS, type AppSettings } from '../../shared/settings.ts';
+import { CHROME_HEIGHT, DEFAULT_SETTINGS, RAIL_WIDTH, SHELL_SECTIONS, type AppSettings } from '../../shared/settings.ts';
 import type { TabsSnapshot } from '../../shared/tab.ts';
 import type { UpdateStatus } from '../../shared/update.ts';
 import { toScrubbedMessage } from '../../shared/to-message.ts';
@@ -171,7 +171,17 @@ export function createShell(config: ShellConfig): ShellHandle {
 
   defineHandler('app:devtools-state', () => devtools.getState());
 
-  registerSettingsHandlers(store, broadcastSettings, config.settingsSections ?? []);
+  // D18 界面缩放单一事实源：settings.zoom → 宿主 zoomFactor + 视图 bounds 重排（评审 Q2）
+  const applyZoom = (settings: AppSettings): void => {
+    mainWindow?.webContents.setZoomFactor(settings.appearance.zoom / 100);
+    tabHost?.relayout();
+  };
+  const settingsApi = registerSettingsHandlers(
+    store,
+    broadcastSettings,
+    config.settingsSections ?? [],
+    applyZoom,
+  );
 
   // 终端进程托管（D12）：输出广播回渲染端，退出标记注册表标题；
   // 关窗必须 killAll（Windows 子进程不随父进程自动退出）
@@ -239,6 +249,11 @@ export function createShell(config: ShellConfig): ShellHandle {
       helpNavigation: config.helpNavigation,
       // 帮助/视图→切换开发人员工具：与 F12 同一状态机（Ctrl+Shift+I 加速器在此项上）
       toggleDevtools: () => devtools.toggle(),
+      // 界面缩放（D18）：菜单与设置同一 store——commit 内含 sanitize 夹紧 + 广播 + 应用
+      onZoomDelta: delta =>
+        settingsApi.commit({ appearance: { zoom: store.get().appearance.zoom + delta } }),
+      onZoomReset: () =>
+        settingsApi.commit({ appearance: { zoom: DEFAULT_SETTINGS.appearance.zoom } }),
     });
     installContextMenu();
 
@@ -265,8 +280,11 @@ export function createShell(config: ShellConfig): ShellHandle {
         const dark = theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors);
         return dark ? '#141D27' : '#F4F6F9';
       },
+      // 界面缩放（D18）：bounds 让位量随 zoomFactor 缩放（评审 Q2，与宿主渲染层同源）
+      zoom: () => store.get().appearance.zoom / 100,
     });
     tabHost = host;
+    applyZoom(store.get()); // 初始缩放应用（store.load 已在 createMainWindow 之前完成）
     mainWindow.on('resize', () => host.relayout());
     host.sync(tabRegistry.snapshot());
 

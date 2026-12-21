@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Minus, Plus } from 'lucide-react';
-import type { AppSettings, SettingsPatch } from '../../../shared/settings.ts';
+import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, type AppSettings, type SettingsPatch } from '../../../shared/settings.ts';
 import type { AppInfo } from '../../../shared/ipc-map.ts';
 import { reportIpcError } from '../shell/errors.ts';
 import {
@@ -38,7 +38,8 @@ function Section({ title, children }: { title?: string; children: ReactNode }) {
   );
 }
 
-/** 占位数值步进器（本地状态，不发 IPC）——编辑器/终端字号、界面缩放等占位字段用 */
+/** 数值步进器：传 onChange = 受控接线（D18 界面缩放，值来自 settings）；
+ *  不传 = 占位（本地状态，不发 IPC）——编辑器/终端字号等占位字段用 */
 function Stepper({
   label,
   hint,
@@ -47,6 +48,7 @@ function Stepper({
   max,
   step = 1,
   suffix,
+  onChange,
 }: {
   label: string;
   hint?: string;
@@ -55,9 +57,16 @@ function Stepper({
   max: number;
   step?: number;
   suffix?: string;
+  onChange?: (value: number) => void;
 }) {
-  const [current, setCurrent] = useState(value);
-  const clamp = (next: number): void => setCurrent(Math.min(max, Math.max(min, next)));
+  const controlled = onChange !== undefined;
+  const [local, setLocal] = useState(value);
+  const current = controlled ? value : local;
+  const clamp = (next: number): void => {
+    const clamped = Math.min(max, Math.max(min, next));
+    if (controlled) onChange(clamped);
+    else setLocal(clamped);
+  };
   const stepBtn =
     'flex h-7 w-7 items-center justify-center rounded text-slate-500 transition-colors hover:bg-slate-100 hover:text-graphite disabled:opacity-30 dark:text-slate-400 dark:hover:bg-white/10';
   return (
@@ -239,7 +248,16 @@ export function AppearanceCategory({ settings, update }: CategoryProps) {
           ]}
           onChange={setLanguage}
         />
-        <Stepper label="界面缩放" hint="缩放整个界面（占位）" value={100} min={50} max={200} step={10} suffix="%" />
+        <Stepper
+          label="界面缩放"
+          hint="缩放整个界面（菜单 Ctrl+= 同源）"
+          value={settings.appearance.zoom}
+          min={ZOOM_MIN}
+          max={ZOOM_MAX}
+          step={ZOOM_STEP}
+          suffix="%"
+          onChange={zoom => update({ appearance: { zoom } })}
+        />
         <SelectField
           label="界面字体"
           hint="界面显示字体，未设置时回退系统默认（占位）"

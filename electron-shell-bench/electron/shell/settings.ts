@@ -91,16 +91,27 @@ export class SettingsStore {
   }
 }
 
-/** 注册 settings 域通道；写入后经 broadcast 推送整包载荷（设置 + 分区列表）。 */
+/** 注册 settings 域通道；写入后经 broadcast 推送整包载荷（设置 + 分区列表）。
+ *  返回 commit：壳内直连入口（如菜单 zoom）复用同一「patch → onApplied → 广播」语义，
+ *  保证设置页与菜单走单一事实源（D18）。 */
 export function registerSettingsHandlers(
   store: SettingsStore,
   broadcast: (payload: SettingsPayload) => void,
   businessSections: ReadonlyArray<{ id: string; label: string }> = [],
-): void {
+  onApplied?: (settings: AppSettings) => void,
+): { commit(patch: SettingsPatch): SettingsPayload } {
   const payload = (): SettingsPayload => ({
     settings: store.get(),
     sections: [...SHELL_SECTIONS, ...businessSections],
   });
+
+  const commit = (patch: SettingsPatch): SettingsPayload => {
+    store.patch(patch);
+    onApplied?.(store.get());
+    const next = payload();
+    broadcast(next);
+    return next;
+  };
 
   defineHandler('settings:get', () => payload());
 
@@ -108,17 +119,17 @@ export function registerSettingsHandlers(
     if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) {
       throw new Error('设置补丁必须是对象');
     }
-    store.patch(patch);
-    const next = payload();
-    broadcast(next);
-    return next;
+    return commit(patch);
   });
 
   // D18 重置：出厂默认 + 落盘 + 广播（语义只动设置文件，见 spec §5.5）
   defineHandler('settings:reset', () => {
     store.reset();
+    onApplied?.(store.get());
     const next = payload();
     broadcast(next);
     return next;
   });
+
+  return { commit };
 }

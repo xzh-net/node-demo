@@ -9,6 +9,7 @@
 //   F12 同理由渲染端独占（菜单只保留 toggleDevTools 的默认 Ctrl+Shift+I）
 
 import { Menu, app, BrowserWindow, type WebContents } from 'electron';
+import { ZOOM_STEP } from '../../shared/settings.ts';
 import { defineHandler } from './ipc/define-handler.ts';
 import { num } from './ipc/validate.ts';
 
@@ -32,6 +33,9 @@ export interface AppMenuOptions {
   navigate?(route: string, options?: { category?: string }): void;
   /** 切换开发人员工具：与 F12 同一动态绑定状态机（本项承载 Ctrl+Shift+I 加速器） */
   toggleDevtools?(): void;
+  /** 界面缩放（D18 单一事实源）：菜单项 → settings store（含夹紧/广播/应用） */
+  onZoomDelta?(delta: number): void;
+  onZoomReset?(): void;
 }
 
 export function installAppMenu(options: AppMenuOptions = {}): void {
@@ -45,16 +49,16 @@ export function installAppMenu(options: AppMenuOptions = {}): void {
         { role: 'reload', label: '重新加载' },
         { role: 'forceReload', label: '强制重新加载' },
         { type: 'separator' },
-        { role: 'zoomIn', label: '放大' },
-        // 放大快捷键根因（开发规范 §9）：zoomIn 默认 CommandOrControl+Plus（VKEY_OEM_PLUS）
-        // 在 Windows 匹配不上用户实际按下的主键盘 Ctrl+=（+ 需 Shift）；小键盘 +/- 是
-        // 独立虚拟键（VKEY_ADD/SUBTRACT）默认未挂。补隐藏重复项（visible:false，
-        // 不进 menu:popup 与菜单显示），配置存在性由 e2e smoke 断言。
-        { role: 'zoomIn', accelerator: 'CommandOrControl+=', visible: false },
-        { role: 'zoomIn', accelerator: 'CommandOrControl+numadd', visible: false },
-        { role: 'zoomOut', label: '缩小' },
-        { role: 'zoomOut', accelerator: 'CommandOrControl+numsub', visible: false },
-        { role: 'resetZoom', label: '恢复默认缩放' },
+        // 界面缩放（D18）：自定义项走 settings.zoom 单一事实源（role 原生缩放不回写设置会漂移；
+        // 用户裁定只缩放界面，网页缩放维持非目标）。加速器三组照旧（开发规范 §9 实测根因）：
+        // 主键盘 Ctrl+=（+ 需 Shift 匹配不上）、小键盘 +/- 独立虚拟键未挂——隐藏重复项补挂，
+        // 不进 menu:popup 与菜单显示，配置存在性由 e2e smoke 断言。
+        { label: '放大', accelerator: 'CommandOrControl+Plus', click: () => options.onZoomDelta?.(ZOOM_STEP) },
+        { label: '放大', accelerator: 'CommandOrControl+=', visible: false, click: () => options.onZoomDelta?.(ZOOM_STEP) },
+        { label: '放大', accelerator: 'CommandOrControl+numadd', visible: false, click: () => options.onZoomDelta?.(ZOOM_STEP) },
+        { label: '缩小', accelerator: 'CommandOrControl+-', click: () => options.onZoomDelta?.(-ZOOM_STEP) },
+        { label: '缩小', accelerator: 'CommandOrControl+numsub', visible: false, click: () => options.onZoomDelta?.(-ZOOM_STEP) },
+        { label: '恢复默认缩放', accelerator: 'CommandOrControl+0', click: () => options.onZoomReset?.() },
         { type: 'separator' },
         { role: 'togglefullscreen', label: '全屏切换' },
       ],

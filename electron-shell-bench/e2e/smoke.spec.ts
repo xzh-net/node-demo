@@ -380,17 +380,55 @@ test('壳全链路：IPC、路由、CSP、标签、设置、窗口按钮', async
     });
     expect(helpItems).toEqual(['切换开发人员工具', '关于']);
 
-    // 放大快捷键回归（根因与实测见 开发规范 §9）：zoomIn 默认 CommandOrControl+Plus
-    // 在 Windows 不匹配主键盘 Ctrl+=、小键盘 +/- 是独立虚拟键未挂——必须显式补挂。
+    // 放大快捷键回归（根因与实测见 开发规范 §9）：三组加速器必须显式保留。
+    // D18：zoom 项改自定义（settings.zoom 单一事实源）——role 已移除，按 label + accelerator 断言；
     // 合成键盘事件到不了菜单加速器管线（e2e 实测），只能断言配置存在性。
-    const viewAccels = await app.evaluate(({ Menu }) => {
+    const viewItems = await app.evaluate(({ Menu }) => {
       const view = Menu.getApplicationMenu()?.items.find(item => item.label === '视图');
-      return (view?.submenu?.items ?? []).map(item => `${item.role ?? '-'}=${item.accelerator ?? '-'}`);
+      return (view?.submenu?.items ?? []).map(item => ({
+        label: item.label ?? '',
+        accel: item.accelerator ?? '',
+      }));
     });
-    expect(viewAccels).toContain('zoomin=CommandOrControl+Plus'); // 默认保留
-    expect(viewAccels).toContain('zoomin=CommandOrControl+='); // 主键盘 = 键
-    expect(viewAccels).toContain('zoomin=CommandOrControl+numadd'); // 小键盘 +
-    expect(viewAccels).toContain('zoomout=CommandOrControl+numsub'); // 小键盘 -
+    expect(viewItems.map(item => item.label)).toEqual(
+      expect.arrayContaining(['放大', '缩小', '恢复默认缩放']),
+    );
+    expect(viewItems.map(item => item.accel)).toEqual(
+      expect.arrayContaining([
+        'CommandOrControl+Plus',
+        'CommandOrControl+=',
+        'CommandOrControl+numadd',
+        'CommandOrControl+numsub',
+      ]),
+    );
+
+    // 界面缩放（D18）：settings 单一事实源——update 应用 zoomFactor、菜单放大回写同一 store
+    const hostZoom = (): Promise<number> =>
+      app.evaluate(({ BrowserWindow }) =>
+        Math.round(BrowserWindow.getAllWindows()[0].webContents.getZoomFactor() * 100),
+      );
+    await invokeOn(window, 'settings:update', { appearance: { zoom: 125 } });
+    await expect.poll(hostZoom).toBe(125);
+    await app.evaluate(({ Menu }) => {
+      const view = Menu.getApplicationMenu()?.items.find(item => item.label === '视图');
+      view?.submenu?.items.find(item => item.label === '放大')?.click?.();
+    });
+    await expect.poll(hostZoom).toBe(135); // 菜单与设置同源回写
+    const zoomed = (await invokeOn(window, 'settings:get')) as unknown as {
+      settings: { appearance: { zoom: number } };
+    };
+    expect(zoomed.settings.appearance.zoom).toBe(135);
+    await invokeOn(window, 'settings:update', { appearance: { zoom: 999 } }); // 越界夹紧
+    await expect
+      .poll(async () => {
+        const s = (await invokeOn(window, 'settings:get')) as unknown as {
+          settings: { appearance: { zoom: number } };
+        };
+        return s.settings.appearance.zoom;
+      })
+      .toBe(200);
+    await invokeOn(window, 'settings:update', { appearance: { zoom: 100 } }); // 收尾复位
+    await expect.poll(hostZoom).toBe(100);
     // 末步点击：帮助 → 直弹二级子菜单（切换开发人员工具 + 关于，全模式同形，无三级；
     // 业务导航项已随 D9 移除，检查更新入口暂未回归）其后清理只有 app.close
     await window.getByText('帮助', { exact: true }).click();

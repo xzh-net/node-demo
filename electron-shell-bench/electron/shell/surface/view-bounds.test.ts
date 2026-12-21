@@ -26,4 +26,25 @@ describe('computeViewBounds', () => {
     expect(RAIL_WIDTH).toBe(60);
     expect(computeViewBounds([800, 600], 72, RAIL_WIDTH).x).toBe(RAIL_WIDTH);
   });
+
+  it('zoomFactor 缩放让位（D18：界面缩放非 100% 时 chrome/竖栏 DIP 随之缩放，评审 Q2）', () => {
+    expect(computeViewBounds([1200, 800], 72, 60, 1.25)).toEqual({
+      x: 75,
+      y: 90,
+      width: 1125,
+      height: 710,
+    });
+    expect(computeViewBounds([1200, 800], 108, 60, 0.5)).toEqual({
+      x: 30,
+      y: 54,
+      width: 1170,
+      height: 746,
+    });
+    expect(computeViewBounds([1200, 800], 72, 60)).toEqual({
+      x: 60,
+      y: 72,
+      width: 1140,
+      height: 728,
+    }); // 默认 zoom=1 行为不变
+  });
 });
