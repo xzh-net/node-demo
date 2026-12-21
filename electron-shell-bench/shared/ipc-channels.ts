@@ -5,7 +5,7 @@
 
 export const CHANNELS = {
   app: ['app:info', 'app:toggle-devtools', 'app:devtools-state'],
-  settings: ['settings:get', 'settings:update'],
+  settings: ['settings:get', 'settings:update', 'settings:reset'],
   window: ['window:minimize', 'window:maximize', 'window:close', 'window:is-maximized'],
   menu: ['menu:list', 'menu:popup'],
   tabs: ['tabs:get', 'tabs:open', 'tabs:close', 'tabs:activate'],

@@ -4,11 +4,12 @@
 //   按钮类只留 title 提示——业务接入时替换为真实接线，组件骨架与排版不动
 // - 布局：Section 卡片（圆角边框 + 行分隔）内左 label/hint、右 shrink-0 控件
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import type { AppSettings, SettingsPatch } from '../../../shared/settings.ts';
 import type { AppInfo } from '../../../shared/ipc-map.ts';
+import { reportIpcError } from '../shell/errors.ts';
 import {
   BoolControl,
   EnumControl,
@@ -17,6 +18,7 @@ import {
   ShortcutControl,
   TextControl,
 } from './controls.tsx';
+import { useSettingsStore } from './store.ts';
 
 export interface CategoryProps {
   settings: AppSettings;
@@ -88,29 +90,31 @@ function Stepper({
   );
 }
 
-/** 占位操作行（按钮不接动作，title 提示占位） */
+/** 操作行：传 onClick = 真实接线（D18 起）；不传 = 占位（title 提示、点击 no-op） */
 function ActionRow({
   label,
   hint,
   actionLabel,
   danger = false,
+  onClick,
 }: {
   label: string;
   hint?: string;
   actionLabel: string;
   danger?: boolean;
+  onClick?: () => void;
 }) {
   return (
     <Row label={label} hint={hint}>
       <button
         type="button"
-        title="占位，待业务接入"
+        title={onClick ? undefined : '占位，待业务接入'}
         className={`h-8 rounded-md border px-3 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-500/40 ${
           danger
             ? 'border-red-200 bg-white text-red-600 hover:border-red-400 dark:border-red-900 dark:bg-graphite-900 dark:text-red-400'
             : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400 dark:border-white/10 dark:bg-graphite-900 dark:text-slate-300'
         }`}
-        onClick={() => undefined}
+        onClick={onClick}
       >
         {actionLabel}
       </button>
@@ -365,10 +369,28 @@ export function ApplicationCategory({ settings, update }: CategoryProps) {
   );
 }
 
-// ── 数据与存储（全部占位） ──
+// ── 数据与存储（重置设置 D18 接线；恢复上次标签/数据文件夹待接） ──
 
 export function DataCategory() {
   const [restore, setRestore] = useState(true);
+  // 重置 = 行内两步确认（spec §5.4：不弹原生框——e2e 无法关闭，会挂测试）
+  const [armed, setArmed] = useState(false);
+  const armTimer = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (armTimer.current !== null) window.clearTimeout(armTimer.current);
+  }, []);
+
+  const onReset = (): void => {
+    if (!armed) {
+      setArmed(true);
+      armTimer.current = window.setTimeout(() => setArmed(false), 3000);
+      return;
+    }
+    if (armTimer.current !== null) window.clearTimeout(armTimer.current);
+    setArmed(false);
+    void useSettingsStore.getState().reset().catch(reportIpcError);
+  };
+
   return (
     <>
       <Section>
@@ -387,9 +409,10 @@ export function DataCategory() {
         />
         <ActionRow
           label="重置设置"
-          hint="恢复所有设置为默认值，不删除数据（占位）"
-          actionLabel="重置为默认"
+          hint="恢复所有设置为默认值，不删除数据"
+          actionLabel={armed ? '再次点击确认' : '重置为默认'}
           danger
+          onClick={onReset}
         />
       </Section>
     </>

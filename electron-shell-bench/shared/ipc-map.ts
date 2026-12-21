@@ -41,6 +41,7 @@ export interface IpcMap {
   'app:devtools-state': { args: []; result: DevtoolsState };
   'settings:get': { args: []; result: SettingsPayload };
   'settings:update': { args: [patch: SettingsPatch]; result: SettingsPayload };
+  'settings:reset': { args: []; result: SettingsPayload };
 
   'window:minimize': { args: []; result: { ok: true } };
   'window:maximize': { args: []; result: { maximized: boolean } };

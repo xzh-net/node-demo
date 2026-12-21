@@ -11,6 +11,8 @@ interface SettingsState {
   sections: Array<{ id: string; label: string }>;
   applyPayload(payload: SettingsPayload): void;
   update(patch: SettingsPatch): Promise<void>;
+  /** 重置为出厂默认（D18，settings:reset） */
+  reset(): Promise<void>;
 }
 
 export const useSettingsStore = create<SettingsState>(set => ({
@@ -23,6 +25,10 @@ export const useSettingsStore = create<SettingsState>(set => ({
   },
   async update(patch) {
     const payload = await window.shellbench.invoke('settings:update', patch);
+    set({ settings: payload.settings, sections: payload.sections });
+  },
+  async reset() {
+    const payload = await window.shellbench.invoke('settings:reset');
     set({ settings: payload.settings, sections: payload.sections });
   },
 }));

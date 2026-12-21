@@ -63,6 +63,18 @@ export class SettingsStore {
     return snapshot;
   }
 
+  /** 重置为出厂默认并排队落盘（D18：只动设置文件，不碰标签/窗口状态）。 */
+  reset(): AppSettings {
+    this.data = DEFAULT_SETTINGS;
+    const snapshot = this.data;
+    this.writeChain = this.writeChain
+      .then(() => atomicWriteFile(this.filePath, `${JSON.stringify(snapshot, null, 2)}\n`))
+      .catch(error => {
+        logError('settings', error);
+      });
+    return snapshot;
+  }
+
   /** 等待所有排队写入完成（测试/退出前使用）。 */
   async drain(): Promise<void> {
     await this.writeChain;
@@ -97,6 +109,14 @@ export function registerSettingsHandlers(
       throw new Error('设置补丁必须是对象');
     }
     store.patch(patch);
+    const next = payload();
+    broadcast(next);
+    return next;
+  });
+
+  // D18 重置：出厂默认 + 落盘 + 广播（语义只动设置文件，见 spec §5.5）
+  defineHandler('settings:reset', () => {
+    store.reset();
     const next = payload();
     broadcast(next);
     return next;

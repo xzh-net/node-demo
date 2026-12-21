@@ -1,0 +1,68 @@
+// e2e：设置接线批次（D18）——重置设置两步确认回默认、且不影响标签。
+// 通道语义（spec §5.5）：settings:reset 只重置设置文件，标签与窗口状态不动。
+
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, test, _electron as electron, type Page } from '@playwright/test';
+import { waitForMainWindow } from './helpers.ts';
+
+function invokeOn(page: Page, channel: string, ...args: unknown[]): Promise<Record<string, unknown>> {
+  return page.evaluate(
+    ([targetChannel, targetArgs]) => {
+      const shellbench = (window as unknown as {
+        shellbench: { invoke(c: string, ...a: unknown[]): Promise<Record<string, unknown>> };
+      }).shellbench;
+      return shellbench.invoke(targetChannel as string, ...(targetArgs as unknown[]));
+    },
+    [channel, args],
+  );
+}
+
+test('重置设置：两步确认回默认，且不影响标签', async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'shellbench-reset-'));
+  const app = await electron.launch({
+    args: ['.'],
+    env: { ...process.env, SHELLBENCH_USER_DATA_DIR: userData },
+  });
+
+  try {
+    const window = await waitForMainWindow(app);
+
+    // 先改两项设置（主题 + 新标签页地址）
+    await invokeOn(window, 'settings:update', {
+      appearance: { theme: 'dark' },
+      browser: { homepage: 'https://ok.example/' },
+    });
+    const before = (await invokeOn(window, 'settings:get')) as unknown as {
+      settings: { appearance: { theme: string }; browser: { homepage: string } };
+    };
+    expect(before.settings.appearance.theme).toBe('dark');
+    expect(before.settings.browser.homepage).toBe('https://ok.example/');
+
+    // 设置页 → 数据与存储分类
+    await window.getByTestId('tab-bar').getByText('设置', { exact: true }).click();
+    await window.locator('aside').getByRole('button', { name: '数据与存储' }).click();
+
+    // 两步确认：首次点击进入确认态（文案变化），再次点击执行
+    await window.getByRole('button', { name: '重置为默认' }).click();
+    await expect(window.getByRole('button', { name: '再次点击确认' })).toBeVisible();
+    await window.getByRole('button', { name: '再次点击确认' }).click();
+
+    // 回默认（经 settings:changed 广播/返回载荷）
+    await expect
+      .poll(async () => {
+        const s = (await invokeOn(window, 'settings:get')) as unknown as {
+          settings: { appearance: { theme: string }; browser: { homepage: string } };
+        };
+        return `${s.settings.appearance.theme}|${s.settings.browser.homepage}`;
+      })
+      .toBe('system|');
+
+    // 影响半径：标签数量不变（重置只动设置文件）
+    const tabs = (await invokeOn(window, 'tabs:get')) as unknown as { tabs: unknown[] };
+    expect(tabs.tabs).toHaveLength(2);
+  } finally {
+    await app.close();
+  }
+});
