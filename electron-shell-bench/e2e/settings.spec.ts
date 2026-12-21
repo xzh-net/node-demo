@@ -150,34 +150,52 @@ test('调色板与强调色：settings → CSS 变量与 data 属性，色板按
     // D19 新色板接线：点 vscode → --mist 变官方亮底；芯片双色拼接 style 真实存在
     await window.getByRole('button', { name: '调色板 vscode' }).click();
     await expect.poll(async () => (await readVars()).mist).toBe('#F3F3F3');
-    const chipStyle = await window.evaluate(
-      () => document.querySelector('[aria-label="调色板 vscode"]')?.getAttribute('style') ?? '',
-    );
+    const chipOf = (label: string): Promise<string> =>
+      window.evaluate(
+        sel => document.querySelector(sel)?.getAttribute('style') ?? '',
+        `[aria-label="${label}"] span`, // 色块在按钮内层 span（标签占第二个 span）
+      );
+    const chipStyle = await chipOf('调色板 vscode');
     // style 属性经浏览器序列化为 rgb() 形式（拼接两半 = #F3F3F3 / #1E1E1E）
     expect(chipStyle).toContain('rgb(243, 243, 243)'); // 拼接浅半（mist）
     expect(chipStyle).toContain('rgb(30, 30, 30)'); // 拼接深半（graphite900）
 
-    // maru 样式参考（D19b）：135° 斜向拼接 + 悬停缩放 + 强调色选中白勾 + title 提示
-    const graphiteStyle = await window.evaluate(
-      () => document.querySelector('[aria-label="调色板 graphite"]')?.getAttribute('style') ?? '',
-    );
-    expect(graphiteStyle).toContain('135deg'); // 斜向拼接（maru PaletteSwatches）
+    // maru 样式参考（D19b）+ 清晰度方案A/C：上下双横条（180° 对齐基准线）+ 可见短标签 + 动态当前名
+    const graphiteStyle = await chipOf('调色板 graphite');
+    // 180deg（向下）是 CSS 默认方向，浏览器序列化时省略角度——无 deg 即无斜向；
+    // 上下两半各50%、两色在场 = 横条对齐生效
+    expect(graphiteStyle).not.toContain('deg');
+    expect(graphiteStyle).toContain('rgb(244, 246, 249)'); // 上半：石墨蓝亮底 mist
+    expect(graphiteStyle).toContain('rgb(20, 29, 39)'); // 下半：机身900
     const paletteClass = await window.evaluate(
-      () => document.querySelector('[aria-label="调色板 graphite"]')?.className ?? '',
+      sel => document.querySelector(sel)?.className ?? '',
+      '[aria-label="调色板 graphite"] span', // 悬停缩放类在色块 span 上（group 挂按钮）
     );
-    expect(paletteClass).toContain('hover:scale-105');
+    expect(paletteClass).toContain('group-hover:scale-105');
     const paletteTitle = await window.evaluate(
       () => document.querySelector('[aria-label="调色板 vscode"]')?.getAttribute('title') ?? '',
     );
     expect(paletteTitle).toBe('VS Code'); // title = 人话名（maru 同款）
-    const accentClass = await window.evaluate(
-      () => document.querySelector('[aria-label="强调色 indigo"]')?.className ?? '',
+    // 可见短标签（方案A 治本点：不用 hover 也知道谁是谁）
+    const paletteText = await window.evaluate(
+      () => document.querySelector('[aria-label="调色板 vscode"]')?.textContent ?? '',
     );
-    expect(accentClass).toContain('hover:scale-110');
+    expect(paletteText).toContain('VS Code');
+    const accentClass = await window.evaluate(
+      sel => document.querySelector(sel)?.className ?? '',
+      '[aria-label="强调色 indigo"] span', // 悬停缩放/选中环在圆点 span 上（group 挂按钮）
+    );
+    expect(accentClass).toContain('group-hover:scale-110');
     const accentHasCheck = await window.evaluate(
       () => !!document.querySelector('[aria-label="强调色 indigo"] svg'),
     );
     expect(accentHasCheck).toBe(true); // 当前选中态（accent=indigo）白色对勾（maru AccentSwatches）
+    const accentText = await window.evaluate(
+      () => document.querySelector('[aria-label="强调色 indigo"]')?.textContent ?? '',
+    );
+    expect(accentText).toContain('靛蓝'); // 强调色同样带可见短标签
+    // 动态当前名（方案C 补充）：hint 随选择实时显示
+    await expect(window.getByText('当前：VS Code')).toBeVisible();
 
     // 复原默认（含主题）
     await invokeOn(window, 'settings:update', {

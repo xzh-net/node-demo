@@ -208,7 +208,10 @@ export function AppearanceCategory({ settings, update }: CategoryProps) {
           ]}
           onChange={theme => void update({ appearance: { theme } })}
         />
-        <Row label="主题调色板" hint="整机表面配色，强调色叠加其上">
+        <Row
+          label="主题调色板"
+          hint={`整机表面配色，强调色叠加其上；当前：${PALETTE_LABELS[settings.appearance.palette]}`}
+        >
           <div className="flex gap-1.5">
             {PALETTE_SWATCHES.map(id => (
               <button
@@ -217,20 +220,36 @@ export function AppearanceCategory({ settings, update }: CategoryProps) {
                 aria-label={`调色板 ${id}`}
                 aria-pressed={settings.appearance.palette === id}
                 title={PALETTE_LABELS[id]}
-                style={{
-                  background: `linear-gradient(135deg, ${SURFACES[id].mist} 50%, ${SURFACES[id].graphite900} 50%)`,
-                }}
-                className={`h-6 w-9 rounded-md border border-slate-200 transition-transform duration-150 hover:scale-105 dark:border-white/10 ${
-                  settings.appearance.palette === id
-                    ? 'ring-2 ring-graphite ring-offset-2 ring-offset-white dark:ring-white dark:ring-offset-graphite-800'
-                    : ''
-                }`}
+                className="group flex flex-col items-center gap-1"
                 onClick={() => update({ appearance: { palette: id } })}
-              />
+              >
+                <span
+                  style={{
+                    background: `linear-gradient(180deg, ${SURFACES[id].mist} 50%, ${SURFACES[id].graphite900} 50%)`,
+                  }}
+                  className={`h-6 w-9 rounded-md border border-slate-200 transition-transform duration-150 group-hover:scale-105 dark:border-white/10 ${
+                    settings.appearance.palette === id
+                      ? 'ring-2 ring-graphite ring-offset-2 ring-offset-white dark:ring-white dark:ring-offset-graphite-800'
+                      : ''
+                  }`}
+                />
+                <span
+                  className={`text-[9px] leading-none ${
+                    settings.appearance.palette === id
+                      ? 'font-semibold text-graphite dark:text-slate-100'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {PALETTE_LABELS[id]}
+                </span>
+              </button>
             ))}
           </div>
         </Row>
-        <Row label="强调色" hint="重绘激活态、按钮与焦点环">
+        <Row
+          label="强调色"
+          hint={`重绘激活态、按钮与焦点环；当前：${ACCENT_LABELS[settings.appearance.accent]}`}
+        >
           <div className="flex gap-1.5">
             {ACCENT_SWATCHES.map(id => (
               <button
@@ -239,17 +258,30 @@ export function AppearanceCategory({ settings, update }: CategoryProps) {
                 aria-label={`强调色 ${id}`}
                 aria-pressed={settings.appearance.accent === id}
                 title={ACCENT_LABELS[id]}
-                style={{ backgroundColor: SIGNALS[id][500] }}
-                className={`flex h-6 w-6 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 ${
-                  settings.appearance.accent === id
-                    ? 'ring-2 ring-graphite ring-offset-2 ring-offset-white dark:ring-white dark:ring-offset-graphite-800'
-                    : ''
-                }`}
+                className="group flex flex-col items-center gap-1"
                 onClick={() => update({ appearance: { accent: id } })}
               >
-                {settings.appearance.accent === id && (
-                  <Check size={12} strokeWidth={3} className="text-white" aria-hidden="true" />
-                )}
+                <span
+                  style={{ backgroundColor: SIGNALS[id][500] }}
+                  className={`flex h-6 w-6 items-center justify-center rounded-full transition-transform duration-150 group-hover:scale-110 ${
+                    settings.appearance.accent === id
+                      ? 'ring-2 ring-graphite ring-offset-2 ring-offset-white dark:ring-white dark:ring-offset-graphite-800'
+                      : ''
+                  }`}
+                >
+                  {settings.appearance.accent === id && (
+                    <Check size={12} strokeWidth={3} className="text-white" aria-hidden="true" />
+                  )}
+                </span>
+                <span
+                  className={`text-[9px] leading-none ${
+                    settings.appearance.accent === id
+                      ? 'font-semibold text-graphite dark:text-slate-100'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {ACCENT_LABELS[id]}
+                </span>
               </button>
             ))}
           </div>
