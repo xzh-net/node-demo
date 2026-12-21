@@ -9,6 +9,7 @@ import type { TerminalManager } from '../terminal.ts';
 import { normalizeAddress } from './browser-nav.ts';
 import { defineHandler } from '../ipc/define-handler.ts';
 import { nonEmptyStr, num, obj } from '../ipc/validate.ts';
+import { openExternalSafely } from '../safe-open.ts';
 
 export interface SurfaceDeps {
   registry: TabRegistry;
@@ -148,16 +149,33 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
     return { ok: true };
   });
 
-  defineHandler('browser:reload', ([options]) => {
+  defineHandler('browser:reload', () => {
     deps.onUserMutation?.();
     const view = deps.getHost()?.getActiveView(registry.active()?.id ?? null);
     if (!view) throw new Error('当前没有可刷新的标签');
-    // D20 核心集：{hard:true} 走旁路缓存强刷（maru 同款语义），缺省保持原行为
-    if (obj(options ?? {}, '刷新参数').hard === true) {
-      view.webContents.reloadIgnoringCache();
-    } else {
-      view.webContents.reload();
+    view.webContents.reload();
+    return { ok: true } as const;
+  });
+
+  // D20（用户截图裁定）：网页内容缩放——每视图独立（Chromium zoomLevel：0=100%，±1 级）
+  defineHandler('browser:zoom', ([action]) => {
+    if (action !== 'in' && action !== 'out' && action !== 'reset' && action !== 'get') {
+      throw new Error('无效的缩放动作');
     }
+    const view = deps.getHost()?.getActiveView(registry.active()?.id ?? null);
+    if (!view) return { level: 0 };
+    const contents = view.webContents;
+    if (action === 'in') contents.setZoomLevel(Math.min(contents.getZoomLevel() + 1, 9));
+    else if (action === 'out') contents.setZoomLevel(Math.max(contents.getZoomLevel() - 1, -7));
+    else if (action === 'reset') contents.setZoomLevel(0);
+    return { level: contents.getZoomLevel() };
+  });
+
+  // D20（用户截图项）：在系统浏览器中打开当前地址（白名单外开的唯一出口 safe-open）
+  defineHandler('browser:open-external', ([request]) => {
+    const payload = obj(request ?? {}, '打开参数');
+    const url = normalizeAddress(typeof payload.url === 'string' ? payload.url : '');
+    if (!url || !openExternalSafely(url)) throw new Error('地址无效（仅支持 http/https）');
     return { ok: true } as const;
   });
 

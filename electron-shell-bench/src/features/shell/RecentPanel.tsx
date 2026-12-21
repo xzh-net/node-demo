@@ -18,16 +18,16 @@ export function RecentPanel() {
   const navigate = useShellStore(state => state.navigate);
 
   useEffect(() => {
-    let cancelled = false;
-    void window.shellbench
-      .invoke('history:list', 20)
-      .then(result => {
-        if (!cancelled) setEntries((result as { entries: HistoryEntry[] }).entries);
-      })
-      .catch(reportIpcError);
-    return () => {
-      cancelled = true;
+    const fetchRecent = (): void => {
+      void window.shellbench
+        .invoke('history:list', 20)
+        .then(result => setEntries((result as { entries: HistoryEntry[] }).entries))
+        .catch(reportIpcError);
     };
+    fetchRecent();
+    // 清除历史等变更 → 实时刷新（菜单类消费方各自打开时拉取，无需此事件）
+    const dispose = window.shellbench.on('history:changed', fetchRecent);
+    return dispose;
   }, []);
 
   return (

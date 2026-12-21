@@ -8,7 +8,7 @@
 // 打开期间外点/Esc 关闭（工作空间菜单同款交互）。
 
 import { ArrowLeft, ArrowRight, Globe, History, Loader2, MoreVertical, RotateCw } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { HistoryEntry } from '../../../shared/history.ts';
 import { reportIpcError } from './errors.ts';
 import { useOccluder } from './useOccluder.ts';
@@ -28,24 +28,38 @@ export function Navbar() {
   const back = useShellStore(state => state.back);
   const forward = useShellStore(state => state.forward);
   const reload = useShellStore(state => state.reload);
-  const openTab = useShellStore(state => state.openTab);
-  const openFeature = useShellStore(state => state.openFeature);
 
   const [input, setInput] = useState('');
   const [menu, setMenu] = useState<MenuId>(null);
   const [recent, setRecent] = useState<HistoryEntry[]>([]);
+  const [zoomLevel, setZoomLevel] = useState(0); // 网页缩放级（Chromium level，0=100%）
   const rootRef = useRef<HTMLDivElement>(null);
 
   useOccluder(menu !== null); // 下拉伸进内容区 → web 视图让位（既有模式）
 
-  // 菜单打开时拉最近历史（历史下拉全量12条；... 菜单取前6）
+  // 历史下拉打开时拉最近12条（... 菜单不展示历史段）
   useEffect(() => {
-    if (menu === null) return;
+    if (menu !== 'history') return;
     let cancelled = false;
     void window.shellbench
       .invoke('history:list', 12)
       .then(result => {
         if (!cancelled) setRecent((result as { entries: HistoryEntry[] }).entries);
+      })
+      .catch(reportIpcError);
+    return () => {
+      cancelled = true;
+    };
+  }, [menu]);
+
+  // ... 菜单打开时取当前网页缩放级（重置缩放的禁用态依据）
+  useEffect(() => {
+    if (menu !== 'more') return;
+    let cancelled = false;
+    void window.shellbench
+      .invoke('browser:zoom', 'get')
+      .then(result => {
+        if (!cancelled) setZoomLevel((result as { level: number }).level);
       })
       .catch(reportIpcError);
     return () => {
@@ -102,35 +116,43 @@ export function Navbar() {
     closeMenu();
   };
 
-  // ... 核心集（maru BrowserMenu 的低成本子集；查找/网页缩放/下载等沿用既有非目标裁定）
-  const moreItems: ReadonlyArray<{
-    id: string;
-    label: string;
-    disabled?: boolean;
-    run: () => void;
-  }> = [
-    { id: 'reload', label: '重新加载', disabled: !currentUrl, run: () => void reload() },
-    { id: 'hard', label: '强制刷新', disabled: !currentUrl, run: () => void reload(true) },
-    { id: 'copy', label: '复制链接', disabled: !currentUrl, run: copyLink },
-    {
-      id: 'dup',
-      label: '复制标签页',
-      disabled: !currentUrl,
-      run: () => {
-        void openTab(currentUrl).catch(reportIpcError);
-        closeMenu();
-      },
-    },
-    {
-      id: 'devtools',
-      label: '打开开发者工具',
-      run: () => {
-        void window.shellbench.invoke('app:toggle-devtools').catch(reportIpcError);
-        closeMenu();
-      },
-    },
+  // 网页内容缩放（D20 用户截图裁定：菜单驱动、每视图独立；键位仍是 D18 的界面缩放——
+  // 两语义并存时菜单不标注快捷键，避免"按了缩放页面"的误导）
+  const zoom = async (action: 'in' | 'out' | 'reset'): Promise<void> => {
+    try {
+      const result = (await window.shellbench.invoke('browser:zoom', action)) as { level: number };
+      setZoomLevel(result.level);
+    } catch (error) {
+      reportIpcError(error);
+    }
+  };
+
+  const openExternal = (): void => {
+    if (!currentUrl) return;
+    void window.shellbench.invoke('browser:open-external', { url: currentUrl }).catch(reportIpcError);
+    closeMenu();
+  };
+
+  const clearHistory = (): void => {
+    void window.shellbench.invoke('history:clear').catch(reportIpcError);
+    setRecent([]); // 本地即时清（历史按钮下拉下次打开重拉；面板走 history:changed 事件）
+    closeMenu();
+  };
+
+  // ... 核心集 = 用户截图六项（分组与截图一致：缩放组 / 打开组 / 清除组）
+  type MenuItem = { id: string; label: string; disabled?: boolean; run: () => void };
+  const moreGroups: ReadonlyArray<ReadonlyArray<MenuItem>> = [
+    [
+      { id: 'zoom-in', label: '放大', run: () => void zoom('in') },
+      { id: 'zoom-out', label: '缩小', run: () => void zoom('out') },
+      { id: 'zoom-reset', label: '重置缩放', disabled: zoomLevel === 0, run: () => void zoom('reset') },
+    ],
+    [
+      { id: 'copy', label: '复制链接', disabled: !currentUrl, run: copyLink },
+      { id: 'external', label: '在浏览器中打开', disabled: !currentUrl, run: openExternal },
+    ],
+    [{ id: 'clear', label: '清除历史记录', run: clearHistory }],
   ];
-  const menuRecent = recent.slice(0, 6); // maru 同款：... 菜单内嵌最近6条
 
   return (
     <div
@@ -216,49 +238,28 @@ export function Navbar() {
               )
             ) : (
               <>
-                {moreItems.map(item => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="menuitem"
-                    disabled={item.disabled}
-                    className={`${menuRowClass} ${item.disabled ? disabledClass : ''}`}
-                    onClick={() => item.run()}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-                {menuRecent.length > 0 && (
-                  <>
-                    <div className="my-1 border-t border-slate-200 dark:border-white/10" aria-hidden="true" />
-                    <div className="px-2.5 py-1 text-[11px] font-medium text-slate-400 dark:text-slate-500">
-                      最近
-                    </div>
-                    {menuRecent.map(entry => (
+                {moreGroups.map((group, groupIndex) => (
+                  <Fragment key={groupIndex}>
+                    {groupIndex > 0 && (
+                      <div
+                        className="my-1 border-t border-slate-200 dark:border-white/10"
+                        aria-hidden="true"
+                      />
+                    )}
+                    {group.map(item => (
                       <button
-                        key={entry.url}
+                        key={item.id}
                         type="button"
                         role="menuitem"
-                        className={menuRowClass}
-                        onClick={() => gotoEntry(entry)}
+                        disabled={item.disabled}
+                        className={`${menuRowClass} ${item.disabled ? disabledClass : ''}`}
+                        onClick={() => item.run()}
                       >
-                        <span className="truncate">{entry.title || stripped(entry.url)}</span>
+                        <span className="flex-1">{item.label}</span>
                       </button>
                     ))}
-                  </>
-                )}
-                <div className="my-1 border-t border-slate-200 dark:border-white/10" aria-hidden="true" />
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={menuRowClass}
-                  onClick={() => {
-                    void openFeature('#/settings');
-                    closeMenu();
-                  }}
-                >
-                  设置
-                </button>
+                  </Fragment>
+                ))}
               </>
             )}
           </div>

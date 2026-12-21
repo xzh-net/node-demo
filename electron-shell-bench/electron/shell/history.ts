@@ -81,6 +81,18 @@ export class HistoryStore {
     this.saveSync();
   }
 
+  /** 清空历史（D20 用户截图项）：内存清零 + 删除文件；广播由通道调用方负责。 */
+  clear(): void {
+    this.entries = [];
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    this.dirty = false;
+    rmSync(this.filePath, { force: true });
+    rmSync(`${this.filePath}.tmp`, { force: true });
+  }
+
   private scheduleSave(): void {
     this.dirty = true;
     if (this.timer) clearTimeout(this.timer);

@@ -71,8 +71,11 @@ export interface IpcMap {
   'browser:navigate': { args: [request: { url: string }]; result: { ok: true; tabId: string } };
   'browser:back': { args: []; result: { ok: boolean } };
   'browser:forward': { args: []; result: { ok: boolean } };
-  'browser:reload': { args: [options?: { hard?: boolean }]; result: { ok: true } };
+  'browser:reload': { args: []; result: { ok: true } };
   'history:list': { args: [limit?: number]; result: { entries: HistoryEntry[] } };
+  'history:clear': { args: []; result: { ok: true } };
+  'browser:zoom': { args: [action: 'in' | 'out' | 'reset' | 'get']; result: { level: number } };
+  'browser:open-external': { args: [request: { url: string }]; result: { ok: true } };
 
   // 终端（D12）：node-pty 在主进程持有真实 shell，xterm 在渲染端呈现；
   // spawn 只在标签已存在时启动（渲染端先订阅 term:data 再 spawn，首屏输出不丢）
@@ -95,4 +98,6 @@ export interface EventPayloadMap {
   'app:navigate': { route: string; category?: string };
   /** 终端 pty 输出（主进程广播，渲染端按 tabId 写入对应 xterm） */
   'term:data': { tabId: string; data: string };
+  /** 浏览历史变更（清除等）→ 空白新标签的「最近」面板重新拉取 */
+  'history:changed': { ok: true };
 }

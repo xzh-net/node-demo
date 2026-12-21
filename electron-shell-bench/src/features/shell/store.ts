@@ -26,7 +26,7 @@ interface ShellState {
   navigate(url: string): Promise<void>;
   back(): Promise<void>;
   forward(): Promise<void>;
-  reload(hard?: boolean): Promise<void>;
+  reload(): Promise<void>;
 }
 
 export const useShellStore = create<ShellState>((set, get) => ({
@@ -76,7 +76,7 @@ export const useShellStore = create<ShellState>((set, get) => ({
   async forward() {
     await window.shellbench.invoke('browser:forward');
   },
-  async reload(hard = false) {
-    await window.shellbench.invoke('browser:reload', hard ? { hard: true } : {});
+  async reload() {
+    await window.shellbench.invoke('browser:reload');
   },
 }));

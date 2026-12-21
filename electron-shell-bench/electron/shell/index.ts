@@ -217,6 +217,13 @@ export function createShell(config: ShellConfig): ShellHandle {
     ),
   }));
 
+  // D20（用户截图项）：清除历史 → 清空+删文件 + 广播（空白面板实时刷新）
+  defineHandler('history:clear', () => {
+    historyStore.clear();
+    sendEvent('history:changed', { ok: true });
+    return { ok: true } as const;
+  });
+
   // F12（渲染端 keydown → 此通道）/ 菜单 Ctrl+Shift+I → 同一状态机（D17：全模式可用）。
   // 动态绑定：目标 = 当前激活页（web 标签 → 该视图；否则宿主）；
   // 布局记忆：打开不传 mode → Electron last-used 恢复用户 Dock side 选择（devtools.ts 头注释有证据链）。

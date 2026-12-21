@@ -139,7 +139,7 @@ test('空白面板空态 + 快捷访问「打开历史」命令', async () => {
   }
 });
 
-test('地址栏右侧功能区：历史下拉 + ...核心集菜单', async () => {
+test('地址栏右侧功能区：历史下拉 + ... 六项菜单（用户截图裁定）', async () => {
   const userData = await mkdtemp(join(tmpdir(), 'shellbench-toolbar-'));
   const server = createServer((_req, res) => res.end('<html><title>工具页</title>tb</html>'));
   await new Promise<void>(resolve => server.listen(0, resolve));
@@ -180,13 +180,26 @@ test('地址栏右侧功能区：历史下拉 + ...核心集菜单', async () =>
     await window.getByRole('menu').getByRole('menuitem').first().click();
     await expect(window.getByLabel('地址栏')).toHaveValue(expected);
 
-    // ② ... 菜单核心集（项齐全 + 最近历史段）
+    // ② ... 菜单 = 用户截图六项（分组与截图一致）；被移除的旧项必须不出现
     await window.getByRole('button', { name: '更多操作' }).click();
     const menu = window.getByRole('menu');
-    for (const item of ['重新加载', '强制刷新', '复制链接', '复制标签页', '打开开发者工具', '设置']) {
+    for (const item of ['放大', '缩小', '重置缩放', '复制链接', '在浏览器中打开', '清除历史记录']) {
       await expect(menu.getByText(item, { exact: true })).toBeVisible();
     }
-    await expect(menu.getByText('最近', { exact: true })).toBeVisible(); // 内嵌最近历史段
+    for (const gone of ['重新加载', '强制刷新', '复制标签页', '打开开发者工具', '设置', '最近']) {
+      await expect(menu.getByText(gone, { exact: true })).toHaveCount(0);
+    }
+    // 重置缩放：初始 level=0 → 禁用（截图灰态）
+    await expect(menu.getByText('重置缩放', { exact: true })).toBeDisabled();
+
+    // 网页缩放：放大 → level=1（每视图独立）；菜单保持打开、重置态实时变可用 → 重置回 0
+    await menu.getByText('放大', { exact: true }).click();
+    let zoom = (await invokeOn(window, 'browser:zoom', 'get')) as unknown as { level: number };
+    expect(zoom.level).toBe(1);
+    await expect(menu.getByText('重置缩放', { exact: true })).toBeEnabled();
+    await menu.getByText('重置缩放', { exact: true }).click();
+    zoom = (await invokeOn(window, 'browser:zoom', 'get')) as unknown as { level: number };
+    expect(zoom.level).toBe(0);
 
     // 复制链接（打桩）→ 收到当前 url
     await menu.getByText('复制链接', { exact: true }).click();
@@ -194,47 +207,24 @@ test('地址栏右侧功能区：历史下拉 + ...核心集菜单', async () =>
       expected,
     );
 
-    // 复制标签页 → +1
-    const beforeDup = await window.getByRole('tab').count();
-    await window.getByRole('button', { name: '更多操作' }).click();
-    await window.getByRole('menu').getByText('复制标签页', { exact: true }).click();
-    await expect.poll(() => window.getByRole('tab').count()).toBe(beforeDup + 1);
+    // 在浏览器中打开：非法地址被白名单拒绝（不真拉起系统浏览器——副作用隔离）
+    await expect(
+      invokeOn(window, 'browser:open-external', { url: 'javascript:alert(1)' }),
+    ).rejects.toThrow(/地址无效/);
 
-    // 强制刷新契约（web 激活时；UI 项存在性上面已断言）
-    const reload = (await invokeOn(window, 'browser:reload', { hard: true })) as unknown as {
-      ok: boolean;
-    };
-    expect(reload.ok).toBe(true);
-
-    // 打开开发者工具 → 开再关
-    await window.getByRole('button', { name: '更多操作' }).click();
-    await window.getByRole('menu').getByText('打开开发者工具', { exact: true }).click();
-    await expect
-      .poll(async () => ((await invokeOn(window, 'app:devtools-state')) as { open: boolean }).open)
-      .toBe(true);
-    await window.getByRole('button', { name: '更多操作' }).click();
-    await window.getByRole('menu').getByText('打开开发者工具', { exact: true }).click();
-    await expect
-      .poll(async () => ((await invokeOn(window, 'app:devtools-state')) as { open: boolean }).open)
-      .toBe(false);
-
-    // 设置 → 设置标签激活
-    await window.getByRole('button', { name: '更多操作' }).click();
-    await window.getByRole('menu').getByText('设置', { exact: true }).click();
-    await expect
-      .poll(
-        async () =>
-          ((await invokeOn(window, 'tabs:get')) as { activeId: string | null }).activeId,
-      )
-      .toBe('settings');
-
-    // ③ 空白标签 → 复制类项禁用
+    // ③ 空白标签：复制类禁用 + 清除历史 → 列表空 + 面板经 history:changed 实时刷新
     await window.locator('nav[data-testid="rail"]').getByRole('button', { name: '网页' }).click();
     await expect(window.getByTestId('recent-panel')).toBeVisible();
+    await expect(window.getByText(`localhost:${port}`)).toBeVisible(); // 面板仍含历史
     await window.getByRole('button', { name: '更多操作' }).click();
     await expect(window.getByRole('menu').getByText('复制链接', { exact: true })).toBeDisabled();
-    await expect(window.getByRole('menu').getByText('复制标签页', { exact: true })).toBeDisabled();
-    await expect(window.getByRole('menu').getByText('重新加载', { exact: true })).toBeDisabled();
+    await expect(
+      window.getByRole('menu').getByText('在浏览器中打开', { exact: true }),
+    ).toBeDisabled();
+    await window.getByRole('menu').getByText('清除历史记录', { exact: true }).click();
+    await expect(window.getByText('暂无浏览记录')).toBeVisible(); // 面板实时刷新
+    const cleared = (await invokeOn(window, 'history:list')) as unknown as { entries: unknown[] };
+    expect(cleared.entries).toHaveLength(0);
 
     await app.close();
   } finally {

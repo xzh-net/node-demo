@@ -10,9 +10,9 @@ export const CHANNELS = {
   menu: ['menu:list', 'menu:popup'],
   tabs: ['tabs:get', 'tabs:open', 'tabs:close', 'tabs:activate'],
   surface: ['surface:set-occluded'],
-  browser: ['browser:navigate', 'browser:back', 'browser:forward', 'browser:reload'],
+  browser: ['browser:navigate', 'browser:back', 'browser:forward', 'browser:reload', 'browser:zoom', 'browser:open-external'],
   term: ['term:spawn', 'term:input', 'term:resize'],
-  history: ['history:list'],
+  history: ['history:list', 'history:clear'],
   update: ['update:check', 'update:status', 'update:quit-and-install'],
 } as const;
 
@@ -34,6 +34,7 @@ export const EVENT_CHANNELS = [
   'update:status-changed',
   'app:navigate',
   'term:data',
+  'history:changed',
 ] as const;
 
 export type EventChannel = (typeof EVENT_CHANNELS)[number];
