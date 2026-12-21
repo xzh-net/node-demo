@@ -86,6 +86,50 @@ test('数据文件夹：app:open-user-data 打开 userData 目录返回 ok', asy
   }
 });
 
+test('调色板与强调色：settings → CSS 变量与 data 属性，色板按钮真实可点', async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'shellbench-palette-'));
+  const app = await electron.launch({
+    args: ['.'],
+    env: { ...process.env, SHELLBENCH_USER_DATA_DIR: userData },
+  });
+
+  try {
+    const window = await waitForMainWindow(app);
+    const readVars = (): Promise<{ palette: string; accent: string; mist: string; signal: string }> =>
+      window.evaluate(() => ({
+        palette: document.documentElement.dataset.palette ?? '',
+        accent: document.documentElement.dataset.accent ?? '',
+        mist: getComputedStyle(document.documentElement).getPropertyValue('--mist').trim(),
+        signal: getComputedStyle(document.documentElement).getPropertyValue('--signal').trim(),
+      }));
+
+    const base = await readVars();
+    expect(base.palette).toBe('graphite'); // 默认套
+    expect(base.mist).toBe('#F4F6F9'); // 默认值 = 历史 token（渲染端实际应用）
+
+    // settings 驱动：中性灰表面 + 靛蓝强调 → 变量与 data 属性跟随
+    await invokeOn(window, 'settings:update', { appearance: { palette: 'neutral' } });
+    await expect.poll(async () => (await readVars()).palette).toBe('neutral');
+    expect((await readVars()).mist).not.toBe(base.mist);
+
+    await invokeOn(window, 'settings:update', { appearance: { accent: 'indigo' } });
+    await expect.poll(async () => (await readVars()).accent).toBe('indigo');
+    expect((await readVars()).signal).not.toBe(base.signal);
+
+    // 色板按钮真实可点（设置页 → 外观分类默认可见）
+    await window.getByTestId('tab-bar').getByText('设置', { exact: true }).click();
+    await window.getByRole('button', { name: '调色板 sand' }).click();
+    await expect.poll(async () => (await readVars()).palette).toBe('sand');
+
+    // 复原默认
+    await invokeOn(window, 'settings:update', { appearance: { palette: 'graphite', accent: 'signal' } });
+    await expect.poll(async () => (await readVars()).mist).toBe('#F4F6F9');
+    await expect.poll(async () => (await readVars()).signal).toBe('#0D9488');
+  } finally {
+    await app.close();
+  }
+});
+
 test('界面字体：settings.uiFont → --ui-font 变量与 body 字体回退', async () => {
   const userData = await mkdtemp(join(tmpdir(), 'shellbench-uifont-'));
   const app = await electron.launch({

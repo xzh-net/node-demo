@@ -9,26 +9,27 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // 机身：带蓝调的深灰（比纯 slate 更有"设备感"）
+        // 机身：带蓝调的深灰（比纯 slate 更有"设备感"）——
+        // 色值唯一来源 = shared/palette.ts（D18），此处只映射 CSS 变量
         graphite: {
-          DEFAULT: '#1E2A38',
-          700: '#2A3949',
-          800: '#1B2634',
-          900: '#141D27',
+          DEFAULT: 'var(--graphite)',
+          700: 'var(--graphite-700)',
+          800: 'var(--graphite-800)',
+          900: 'var(--graphite-900)',
         },
         // 浅色底：冷调雾白（非纯白，让白卡片浮起来）
-        mist: '#F4F6F9',
+        mist: 'var(--mist)',
         // 主色：信号青（校准/测量仪器的指示色）
         signal: {
-          DEFAULT: '#0D9488',
-          50: '#F0FDFA',
-          100: '#CCFBF1',
-          400: '#2DD4BF',
-          500: '#14B8A6',
-          600: '#0D9488',
-          700: '#0F766E',
+          DEFAULT: 'var(--signal)',
+          50: 'var(--signal-50)',
+          100: 'var(--signal-100)',
+          400: 'var(--signal-400)',
+          500: 'var(--signal-500)',
+          600: 'var(--signal-600)',
+          700: 'var(--signal-700)',
         },
-        // 读数色：仪表琥珀（数值高亮专用）
+        // 读数色：仪表琥珀（数值高亮专用；不随 accent 变）
         readout: '#F59E0B',
       },
       fontFamily: {

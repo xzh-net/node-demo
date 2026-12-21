@@ -3,11 +3,11 @@
 // resolveDark 语义与 App 的 <html class="dark"> 一致：dark/light 直取，system/未设置跟随系统。
 
 import type { ITheme } from '@xterm/xterm';
-import tailwindConfig from '../../../tailwind.config.ts';
+import { SURFACES } from '../../../shared/palette.ts';
 
-const colors = (tailwindConfig.theme?.extend?.colors ?? {}) as Record<string, unknown>;
-const graphite = (colors.graphite as { DEFAULT: string }).DEFAULT;
-const mist = colors.mist as string;
+// xterm 只吃 hex（var() 无效）——从色板唯一来源取，不读 tailwind config（D18 起 config 是 var 映射）
+const graphite = SURFACES.graphite.graphite;
+const mist = SURFACES.graphite.mist;
 // 深色前景 = tailwind 默认 slate-200（xterm 只吃 hex，config 未收录该默认色，保留字面量）
 const DARK_FOREGROUND = '#E2E8F0';
 

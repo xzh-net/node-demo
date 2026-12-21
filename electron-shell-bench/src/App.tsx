@@ -4,9 +4,10 @@
 // 视觉系统（方案 A）：仪表台调性——石墨蓝机身、信号青主色、琥珀读数；
 // 颜色/阴影一律取自 tailwind.config.ts 的 token，组件内不散落硬编码色值。
 
-import { Component, useEffect, useState } from 'react';
+import { Component, useEffect, useLayoutEffect, useState } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 import { RAIL_WIDTH, ROW_HEIGHT } from '../shared/settings.ts';
+import { cssVars } from '../shared/palette.ts';
 import { matchesShortcut } from '../shared/shortcuts.ts';
 import { isNavigateRequest } from '../shared/events.ts';
 import type { AppInfo } from '../shared/ipc-map.ts';
@@ -152,6 +153,21 @@ export default function App() {
     if (uiFont) root.style.setProperty('--ui-font', `"${uiFont}", system-ui, sans-serif`);
     else root.style.removeProperty('--ui-font');
   }, [uiFont]);
+
+  // ── 调色板/强调色（D18，评审 Q4）：useLayoutEffect 首绘前写 :root 变量 + data 属性；
+  //    值唯一来源 shared/palette.ts（主进程窗口/视图底色同源），settings 未到前用默认套 ──
+  const palette = useSettingsStore(state => state.settings?.appearance.palette);
+  const accent = useSettingsStore(state => state.settings?.appearance.accent);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const resolvedPalette = palette ?? 'graphite';
+    const resolvedAccent = accent ?? 'signal';
+    root.dataset.palette = resolvedPalette;
+    root.dataset.accent = resolvedAccent;
+    for (const [name, value] of Object.entries(cssVars(resolvedPalette, resolvedAccent))) {
+      root.style.setProperty(name, value);
+    }
+  }, [palette, accent]);
 
   // ── 同步 A：主进程激活了 feature 标签 → 回写 hash（渲染对应页）──
   useEffect(() => {

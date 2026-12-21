@@ -13,6 +13,7 @@ import type { InvokeChannel } from '../../shared/ipc-channels.ts';
 import type { ChannelHandler } from '../../shared/ipc.ts';
 import type { SettingsPayload } from '../../shared/ipc-map.ts';
 import { CHROME_HEIGHT, DEFAULT_SETTINGS, RAIL_WIDTH, SHELL_SECTIONS, type AppSettings } from '../../shared/settings.ts';
+import { SURFACES } from '../../shared/palette.ts';
 import type { TabsSnapshot } from '../../shared/tab.ts';
 import type { UpdateStatus } from '../../shared/update.ts';
 import { toScrubbedMessage } from '../../shared/to-message.ts';
@@ -176,6 +177,15 @@ export function createShell(config: ShellConfig): ShellHandle {
     mainWindow?.webContents.setZoomFactor(settings.appearance.zoom / 100);
     tabHost?.relayout();
   };
+  // D18 色板底色（评审 Q4）：palette × theme → 窗口/视图底色，唯一来源 shared/palette.ts
+  const resolvedBg = (): string => {
+    const current = store.get();
+    const dark =
+      current.appearance.theme === 'dark' ||
+      (current.appearance.theme === 'system' && nativeTheme.shouldUseDarkColors);
+    const surfaces = SURFACES[current.appearance.palette];
+    return dark ? surfaces.graphite900 : surfaces.mist;
+  };
   const settingsApi = registerSettingsHandlers(
     store,
     broadcastSettings,
@@ -262,6 +272,8 @@ export function createShell(config: ShellConfig): ShellHandle {
       devUrl,
       prodUrl: bundleEntryUrl(entryPath),
       bounds,
+      // 首绘底色（D18 色板唯一来源：palette × theme 解析，与视图底色同源）
+      backgroundColor: resolvedBg(),
       onRevealed: closeSplash,
       onMaximizeChange: maximized => sendEvent('window:maximize-state', maximized),
     });
@@ -274,12 +286,8 @@ export function createShell(config: ShellConfig): ShellHandle {
       registry: tabRegistry,
       // web 视图内的 F12（外部页面无渲染层代码，主进程 before-input 拦截 → 同一状态机）
       toggleDevtools: () => devtools.toggle(),
-      // 视图实底色（与 tailwind token 一致：graphite-900 / mist）——消除切换首帧闪烁
-      backgroundColor: () => {
-        const theme = store.get().appearance.theme;
-        const dark = theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors);
-        return dark ? '#141D27' : '#F4F6F9';
-      },
+      // 视图实底色（D18 色板唯一来源：palette × theme 解析）——消除切换首帧闪烁
+      backgroundColor: resolvedBg,
       // 界面缩放（D18）：bounds 让位量随 zoomFactor 缩放（评审 Q2，与宿主渲染层同源）
       zoom: () => store.get().appearance.zoom / 100,
     });

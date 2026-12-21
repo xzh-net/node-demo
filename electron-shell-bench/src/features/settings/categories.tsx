@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, type AppSettings, type SettingsPatch } from '../../../shared/settings.ts';
+import { SIGNALS, SURFACES } from '../../../shared/palette.ts';
 import type { AppInfo } from '../../../shared/ipc-map.ts';
 import { reportIpcError } from '../shell/errors.ts';
 import {
@@ -133,20 +134,10 @@ function ActionRow({
 
 // ── 外观（主题真实接线；调色板/强调色/语言/缩放/字体占位） ──
 
-const ACCENT_SWATCHES = [
-  { id: 'signal', className: 'bg-signal-500' },
-  { id: 'readout', className: 'bg-readout' },
-  { id: 'blue', className: 'bg-blue-500' },
-  { id: 'rose', className: 'bg-rose-500' },
-] as const;
+const ACCENT_SWATCHES = ['signal', 'indigo', 'rose'] as const;
 
-/** 主题调色板色板（整机表面色，占位——用 token 类不散落色值） */
-const PALETTE_SWATCHES = [
-  { id: 'graphite', className: 'bg-graphite-900' },
-  { id: 'slate', className: 'bg-graphite-700' },
-  { id: 'mist', className: 'bg-mist border border-slate-200' },
-  { id: 'white', className: 'bg-white border border-slate-200' },
-] as const;
+/** 主题调色板色板（整机表面色）——预览色取自 shared/palette.ts（D18 唯一来源） */
+const PALETTE_SWATCHES = ['graphite', 'neutral', 'sand'] as const;
 
 /** 占位下拉（原生 select，本地状态不发 IPC）——界面字体等字段用 */
 function SelectField({
@@ -181,8 +172,6 @@ function SelectField({
 }
 
 export function AppearanceCategory({ settings, update }: CategoryProps) {
-  const [palette, setPalette] = useState('graphite');
-  const [accent, setAccent] = useState<string>('signal');
   const [language, setLanguage] = useState('zh');
   return (
     <>
@@ -198,40 +187,40 @@ export function AppearanceCategory({ settings, update }: CategoryProps) {
           ]}
           onChange={theme => void update({ appearance: { theme } })}
         />
-        <Row label="主题调色板" hint="整机表面配色，模式与强调色叠加其上（占位）">
+        <Row label="主题调色板" hint="整机表面配色，强调色叠加其上">
           <div className="flex gap-2">
-            {PALETTE_SWATCHES.map(swatch => (
+            {PALETTE_SWATCHES.map(id => (
               <button
-                key={swatch.id}
+                key={id}
                 type="button"
-                aria-label={`调色板 ${swatch.id}`}
-                aria-pressed={palette === swatch.id}
-                title="占位，待业务接入"
-                className={`h-6 w-8 rounded-md transition-all ${swatch.className} ${
-                  palette === swatch.id
+                aria-label={`调色板 ${id}`}
+                aria-pressed={settings.appearance.palette === id}
+                style={{ backgroundColor: SURFACES[id].graphite900 }}
+                className={`h-6 w-8 rounded-md transition-all ${
+                  settings.appearance.palette === id
                     ? 'ring-2 ring-graphite ring-offset-2 ring-offset-white dark:ring-white dark:ring-offset-graphite-800'
                     : ''
                 }`}
-                onClick={() => setPalette(swatch.id)}
+                onClick={() => update({ appearance: { palette: id } })}
               />
             ))}
           </div>
         </Row>
-        <Row label="强调色" hint="重绘激活态、按钮与焦点环（占位）">
+        <Row label="强调色" hint="重绘激活态、按钮与焦点环">
           <div className="flex gap-2">
-            {ACCENT_SWATCHES.map(swatch => (
+            {ACCENT_SWATCHES.map(id => (
               <button
-                key={swatch.id}
+                key={id}
                 type="button"
-                aria-label={`强调色 ${swatch.id}`}
-                aria-pressed={accent === swatch.id}
-                title="占位，待业务接入"
-                className={`h-6 w-6 rounded-full transition-all ${swatch.className} ${
-                  accent === swatch.id
+                aria-label={`强调色 ${id}`}
+                aria-pressed={settings.appearance.accent === id}
+                style={{ backgroundColor: SIGNALS[id][500] }}
+                className={`h-6 w-6 rounded-full transition-all ${
+                  settings.appearance.accent === id
                     ? 'ring-2 ring-graphite ring-offset-2 ring-offset-white dark:ring-white dark:ring-offset-graphite-800'
                     : ''
                 }`}
-                onClick={() => setAccent(swatch.id)}
+                onClick={() => update({ appearance: { accent: id } })}
               />
             ))}
           </div>

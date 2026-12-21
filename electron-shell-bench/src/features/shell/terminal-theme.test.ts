@@ -2,12 +2,12 @@
 // 深色沿用机身 graphite（现状不回归），浅色换雾白底 + 机身深字（可读性用亮度断言锁住）。
 
 import { describe, expect, it } from 'vitest';
-import tailwindConfig from '../../../tailwind.config.ts';
+import { SURFACES } from '../../../shared/palette.ts';
 import { resolveDark, terminalPalette } from './terminal-theme.ts';
 
-const colors = (tailwindConfig.theme?.extend?.colors ?? {}) as Record<string, unknown>;
-const graphite = (colors.graphite as { DEFAULT: string }).DEFAULT;
-const mist = colors.mist as string;
+// 色值断言与实现同源 shared/palette.ts（D18 唯一来源；config 已改为 var 映射不可读 hex）
+const graphite = SURFACES.graphite.graphite;
+const mist = SURFACES.graphite.mist;
 
 /** sRGB 相对亮度（0=黑 1=白），用于锁对比度下限 */
 function luminance(hex: string): number {
