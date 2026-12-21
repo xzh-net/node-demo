@@ -397,6 +397,11 @@ export function createShell(config: ShellConfig): ShellHandle {
     const activeRestored = tabRegistry.active();
     if (activeRestored?.kind === 'web') host.ensureView(activeRestored);
     applyZoom(store.get()); // 初始缩放应用（store.load 已在 createMainWindow 之前完成）
+    // 竞态兜底：渲染端 settings:update 可能早于 mainWindow/tabHost 赋值（loadURL 期间
+    // 脚本已执行），onSettingsApplied 的可选链会静默跳过且无重试——就绪后按当前设置补全
+    // （底色/视图底色/缩放同源；e2e 窗口底色用例间歇失败的根因）
+    mainWindow.setBackgroundColor(resolvedBg());
+    tabHost.refreshBackground();
     mainWindow.on('resize', () => host.relayout());
     host.sync(tabRegistry.snapshot());
 
