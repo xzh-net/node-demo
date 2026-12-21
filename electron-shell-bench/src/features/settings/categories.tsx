@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Minus, Plus } from 'lucide-react';
+import { Check, Minus, Plus } from 'lucide-react';
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, type AppSettings, type SettingsPatch } from '../../../shared/settings.ts';
 import { SIGNALS, SURFACES } from '../../../shared/palette.ts';
 import type { AppInfo } from '../../../shared/ipc-map.ts';
@@ -136,9 +136,29 @@ function ActionRow({
 
 const ACCENT_SWATCHES = ['signal', 'indigo', 'rose', 'ant', 'douyin', 'google', 'wechat'] as const;
 
-/** 主题调色板色板（整机表面色）——双色拼接预览（左浅底 / 右机身色，D19）；
+/** 主题调色板色板（整机表面色）——双色斜向拼接预览（135°，左上浅底/右下机身，maru 同款）；
  *  两个色值都取自 shared/palette.ts（唯一来源），组件内无字面量 */
 const PALETTE_SWATCHES = ['graphite', 'neutral', 'sand', 'vscode', 'github', 'notion', 'windows'] as const;
+
+/** 人话名（title 提示与读屏；键与 swatch 数组同源，编译器强制同步） */
+const PALETTE_LABELS: Record<(typeof PALETTE_SWATCHES)[number], string> = {
+  graphite: '石墨蓝',
+  neutral: '中性灰',
+  sand: '暖沙',
+  vscode: 'VS Code',
+  github: 'GitHub',
+  notion: 'Notion',
+  windows: 'Windows 11',
+};
+const ACCENT_LABELS: Record<(typeof ACCENT_SWATCHES)[number], string> = {
+  signal: '信号青',
+  indigo: '靛蓝',
+  rose: '玫瑰',
+  ant: 'Ant 蓝',
+  douyin: '抖音红',
+  google: 'Google 蓝',
+  wechat: '微信绿',
+};
 
 /** 占位下拉（原生 select，本地状态不发 IPC）——界面字体等字段用 */
 function SelectField({
@@ -189,17 +209,18 @@ export function AppearanceCategory({ settings, update }: CategoryProps) {
           onChange={theme => void update({ appearance: { theme } })}
         />
         <Row label="主题调色板" hint="整机表面配色，强调色叠加其上">
-          <div className="flex gap-2">
+          <div className="flex gap-1.5">
             {PALETTE_SWATCHES.map(id => (
               <button
                 key={id}
                 type="button"
                 aria-label={`调色板 ${id}`}
                 aria-pressed={settings.appearance.palette === id}
+                title={PALETTE_LABELS[id]}
                 style={{
-                  background: `linear-gradient(90deg, ${SURFACES[id].mist} 0 50%, ${SURFACES[id].graphite900} 50% 100%)`,
+                  background: `linear-gradient(135deg, ${SURFACES[id].mist} 50%, ${SURFACES[id].graphite900} 50%)`,
                 }}
-                className={`h-6 w-8 rounded-md border border-slate-200 transition-all dark:border-white/10 ${
+                className={`h-6 w-9 rounded-md border border-slate-200 transition-transform duration-150 hover:scale-105 dark:border-white/10 ${
                   settings.appearance.palette === id
                     ? 'ring-2 ring-graphite ring-offset-2 ring-offset-white dark:ring-white dark:ring-offset-graphite-800'
                     : ''
@@ -210,21 +231,26 @@ export function AppearanceCategory({ settings, update }: CategoryProps) {
           </div>
         </Row>
         <Row label="强调色" hint="重绘激活态、按钮与焦点环">
-          <div className="flex gap-2">
+          <div className="flex gap-1.5">
             {ACCENT_SWATCHES.map(id => (
               <button
                 key={id}
                 type="button"
                 aria-label={`强调色 ${id}`}
                 aria-pressed={settings.appearance.accent === id}
+                title={ACCENT_LABELS[id]}
                 style={{ backgroundColor: SIGNALS[id][500] }}
-                className={`h-6 w-6 rounded-full transition-all ${
+                className={`flex h-6 w-6 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 ${
                   settings.appearance.accent === id
                     ? 'ring-2 ring-graphite ring-offset-2 ring-offset-white dark:ring-white dark:ring-offset-graphite-800'
                     : ''
                 }`}
                 onClick={() => update({ appearance: { accent: id } })}
-              />
+              >
+                {settings.appearance.accent === id && (
+                  <Check size={12} strokeWidth={3} className="text-white" aria-hidden="true" />
+                )}
+              </button>
             ))}
           </div>
         </Row>

@@ -157,6 +157,28 @@ test('调色板与强调色：settings → CSS 变量与 data 属性，色板按
     expect(chipStyle).toContain('rgb(243, 243, 243)'); // 拼接浅半（mist）
     expect(chipStyle).toContain('rgb(30, 30, 30)'); // 拼接深半（graphite900）
 
+    // maru 样式参考（D19b）：135° 斜向拼接 + 悬停缩放 + 强调色选中白勾 + title 提示
+    const graphiteStyle = await window.evaluate(
+      () => document.querySelector('[aria-label="调色板 graphite"]')?.getAttribute('style') ?? '',
+    );
+    expect(graphiteStyle).toContain('135deg'); // 斜向拼接（maru PaletteSwatches）
+    const paletteClass = await window.evaluate(
+      () => document.querySelector('[aria-label="调色板 graphite"]')?.className ?? '',
+    );
+    expect(paletteClass).toContain('hover:scale-105');
+    const paletteTitle = await window.evaluate(
+      () => document.querySelector('[aria-label="调色板 vscode"]')?.getAttribute('title') ?? '',
+    );
+    expect(paletteTitle).toBe('VS Code'); // title = 人话名（maru 同款）
+    const accentClass = await window.evaluate(
+      () => document.querySelector('[aria-label="强调色 indigo"]')?.className ?? '',
+    );
+    expect(accentClass).toContain('hover:scale-110');
+    const accentHasCheck = await window.evaluate(
+      () => !!document.querySelector('[aria-label="强调色 indigo"] svg'),
+    );
+    expect(accentHasCheck).toBe(true); // 当前选中态（accent=indigo）白色对勾（maru AccentSwatches）
+
     // 复原默认（含主题）
     await invokeOn(window, 'settings:update', {
       appearance: { palette: 'graphite', accent: 'signal', theme: 'system' },
@@ -275,8 +297,14 @@ test('窗口底色随主题/调色板刷新（终审 Important#5）', async () =
 
   try {
     const window = await waitForMainWindow(app);
+    // 按 URL 锁定主窗口：getAllWindows()[0] 可能命中未销毁的 splash（底色同为 mist，间歇误读）
     const readBg = (): Promise<string> =>
-      app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBackgroundColor());
+      app.evaluate(({ BrowserWindow }) => {
+        const main = BrowserWindow.getAllWindows().find(w =>
+          w.webContents.getURL().includes('shellbench://'),
+        );
+        return main ? main.getBackgroundColor() : '';
+      });
 
     expect(await readBg()).toBe('#F4F6F9'); // 默认亮色 mist
 
