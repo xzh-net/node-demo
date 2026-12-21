@@ -13,6 +13,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { useSettingsStore } from '../settings/store.ts';
+import { reportIpcError } from './errors.ts';
 import { resolveDark, terminalPalette } from './terminal-theme.ts';
 
 export function TerminalView({ tabId, active }: { tabId: string; active: boolean }) {
@@ -26,9 +27,18 @@ export function TerminalView({ tabId, active }: { tabId: string; active: boolean
     [theme],
   );
   const palette = useMemo(() => terminalPalette(dark), [dark]);
+  const terminal = useSettingsStore(state => state.settings?.terminal);
   // 创建期取当前主题：effect 晚于绘制一帧，直接读 ref 免浅色首帧黑底闪现
   const darkRef = useRef(dark);
   darkRef.current = dark;
+
+  // 字体热切换（D18，同 theme 的 keep-alive 模式）：options 变更即生效，实例不重建
+  useEffect(() => {
+    if (!termRef.current || !terminal) return;
+    termRef.current.options.fontFamily =
+      terminal.fontFamily || 'Cascadia Code, Consolas, ui-monospace, monospace';
+    termRef.current.options.fontSize = terminal.fontSize || 13;
+  }, [terminal]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -96,9 +106,10 @@ export function TerminalView({ tabId, active }: { tabId: string; active: boolean
       await waitForFrames(2);
       // effect 已清理（StrictMode 双挂载 / HMR 重挂）：不再 spawn，避免多余 pty 抖动
       if (disposed) return;
+      // spawn 失败（shell 设置无效等）→ 统一反馈，不再静默空白（评审）
       await window.shellbench
         .invoke('term:spawn', { tabId, cols: term.cols, rows: term.rows })
-        .catch(() => undefined);
+        .catch(reportIpcError);
     })();
 
     const inputDisposable = term.onData(data => {

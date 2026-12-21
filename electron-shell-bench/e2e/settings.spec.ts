@@ -103,8 +103,9 @@ test('调色板与强调色：settings → CSS 变量与 data 属性，色板按
         signal: getComputedStyle(document.documentElement).getPropertyValue('--signal').trim(),
       }));
 
+    // 首绘断言用轮询：waitForMainWindow 可能先于渲染层挂载（useLayoutEffect 写默认套）
+    await expect.poll(async () => (await readVars()).palette).toBe('graphite');
     const base = await readVars();
-    expect(base.palette).toBe('graphite'); // 默认套
     expect(base.mist).toBe('#F4F6F9'); // 默认值 = 历史 token（渲染端实际应用）
 
     // settings 驱动：中性灰表面 + 靛蓝强调 → 变量与 data 属性跟随
@@ -125,6 +126,44 @@ test('调色板与强调色：settings → CSS 变量与 data 属性，色板按
     await invokeOn(window, 'settings:update', { appearance: { palette: 'graphite', accent: 'signal' } });
     await expect.poll(async () => (await readVars()).mist).toBe('#F4F6F9');
     await expect.poll(async () => (await readVars()).signal).toBe('#0D9488');
+  } finally {
+    await app.close();
+  }
+});
+
+test('终端字体/字号：settings → xterm options 热更新（keep-alive 不重建）', async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'shellbench-termfont-'));
+  const app = await electron.launch({
+    args: ['.'],
+    env: { ...process.env, SHELLBENCH_USER_DATA_DIR: userData },
+  });
+
+  try {
+    const window = await waitForMainWindow(app);
+    await window.locator('nav[data-testid="rail"]').getByRole('button', { name: '终端' }).click();
+    await expect(window.locator('.xterm')).toBeVisible();
+
+    // 找到 xterm 内联了字体样式的元素（measure/rows 容器随 options 更新）
+    const readFont = (): Promise<{ family: string; size: string } | null> =>
+      window.evaluate(() => {
+        const root = document.querySelector('.xterm');
+        if (!root) return null;
+        const hit = [root, ...root.querySelectorAll('*')].find(
+          el => (el as HTMLElement).style.fontFamily,
+        ) as HTMLElement | undefined;
+        return hit
+          ? { family: hit.style.fontFamily, size: hit.style.fontSize }
+          : null;
+      });
+
+    await invokeOn(window, 'settings:update', { terminal: { fontFamily: 'Consolas', fontSize: 18 } });
+    await expect.poll(async () => (await readFont())?.family ?? '').toContain('Consolas');
+    await expect.poll(async () => (await readFont())?.size ?? '').toBe('18px');
+
+    // 复位 → 回退内置栈与默认字号
+    await invokeOn(window, 'settings:update', { terminal: { fontFamily: '', fontSize: 13 } });
+    await expect.poll(async () => (await readFont())?.family ?? '').toContain('Cascadia Code');
+    await expect.poll(async () => (await readFont())?.size ?? '').toBe('13px');
   } finally {
     await app.close();
   }

@@ -301,25 +301,31 @@ export function EditorCategory() {
 
 // ── 终端（全部占位） ──
 
-export function TerminalCategory() {
-  const [font, setFont] = useState('');
-  const [shell, setShell] = useState('');
+export function TerminalCategory({ settings, update }: CategoryProps) {
   return (
     <Section>
       <TextControl
         label="字体"
-        hint="终端字体族（占位）"
-        value={font}
+        hint="终端字体族，留空 = 内置等宽栈"
+        value={settings.terminal.fontFamily}
         placeholder="Cascadia Code"
-        onCommit={setFont}
+        onCommit={fontFamily => update({ terminal: { fontFamily } })}
       />
-      <Stepper label="字号" hint="终端字号（占位）" value={13} min={8} max={32} suffix="px" />
+      <Stepper
+        label="字号"
+        hint="终端字号"
+        value={settings.terminal.fontSize}
+        min={8}
+        max={32}
+        suffix="px"
+        onChange={fontSize => update({ terminal: { fontSize } })}
+      />
       <TextControl
         label="默认 shell"
-        hint="内置终端的启动命令（占位）"
-        value={shell}
-        placeholder="默认（PowerShell | zsh | bash）"
-        onCommit={setShell}
+        hint="启动命令：可执行文件或带参数（空格分隔，路径含空格用双引号）；留空 = 自动；仅对新开标签生效"
+        value={settings.terminal.shell}
+        placeholder="留空 = 自动"
+        onCommit={shell => update({ terminal: { shell } })}
       />
     </Section>
   );

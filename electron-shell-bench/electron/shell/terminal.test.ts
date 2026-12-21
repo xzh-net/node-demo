@@ -5,7 +5,7 @@
 // - 主动 kill（关标签/重入先杀）：不回传 onExit（标签已关或新 shell 存活）
 
 import { describe, expect, it } from 'vitest';
-import { TerminalManager } from './terminal.ts';
+import { TerminalManager, resolveShellArgv } from './terminal.ts';
 
 const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -13,6 +13,7 @@ function createManager(): { manager: TerminalManager; exits: string[] } {
   const exits: string[] = [];
   const manager = new TerminalManager({
     sendData: () => undefined,
+    shell: () => '', // ''=自动（ComSpec/平台回退）
     onExit: tabId => exits.push(tabId),
   });
   return { manager, exits };
@@ -54,5 +55,39 @@ describe('TerminalManager 生命周期', () => {
     } finally {
       manager.killAll();
     }
+  });
+});
+
+describe('resolveShellArgv（D18/评审 Q7：shell 设置 argv 语义）', () => {
+  it('空串 = 自动回退（ComSpec → 平台默认）', () => {
+    expect(resolveShellArgv('', { ComSpec: 'C:/Windows/cmd.exe' }, 'win32')).toEqual({
+      command: 'C:/Windows/cmd.exe',
+      args: [],
+    });
+    expect(resolveShellArgv('', {}, 'win32')).toEqual({ command: 'powershell.exe', args: [] });
+    expect(resolveShellArgv('', { SHELL: '/bin/zsh' }, 'linux')).toEqual({
+      command: '/bin/zsh',
+      args: [],
+    });
+    expect(resolveShellArgv('', {}, 'linux')).toEqual({ command: '/bin/bash', args: [] });
+  });
+
+  it('argv 风格拆分：空格分隔参数、双引号包含空格路径', () => {
+    expect(resolveShellArgv('pwsh -NoLogo', {}, 'win32')).toEqual({
+      command: 'pwsh',
+      args: ['-NoLogo'],
+    });
+    expect(
+      resolveShellArgv('"C:/Program Files/PowerShell/7/pwsh.exe" -NoLogo', {}, 'win32'),
+    ).toEqual({ command: 'C:/Program Files/PowerShell/7/pwsh.exe', args: ['-NoLogo'] });
+    expect(resolveShellArgv('  bash  -l  ', {}, 'linux')).toEqual({
+      command: 'bash',
+      args: ['-l'],
+    });
+  });
+
+  it('破损输入（只有引号/空白）回退自动，不产出空 command', () => {
+    expect(resolveShellArgv('"', {}, 'win32').command).toBe('powershell.exe');
+    expect(resolveShellArgv('   ', {}, 'win32').command).toBe('powershell.exe');
   });
 });

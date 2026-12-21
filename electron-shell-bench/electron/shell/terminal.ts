@@ -12,6 +12,43 @@ export interface TerminalManagerDeps {
   sendData(tabId: string, data: string): void;
   /** 进程退出回调（注入方更新注册表标题） */
   onExit(tabId: string): void;
+  /** 启动 shell 设置（D18：''=自动；resolveShellArgv 解析为 argv，评审 Q7） */
+  shell(): string;
+}
+
+/**
+ * shell 设置解析（D18/评审 Q7）：argv 风格——空格分隔参数、双引号包住含空格路径；
+ * 空串与破损输入（只有引号/空白）回退自动（ComSpec → 平台默认）。
+ */
+export function resolveShellArgv(
+  setting: string,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+): { command: string; args: string[] } {
+  const auto = (): { command: string; args: string[] } => ({
+    command: env.ComSpec ?? (platform === 'win32' ? 'powershell.exe' : (env.SHELL ?? '/bin/bash')),
+    args: [],
+  });
+  const trimmed = setting.trim();
+  if (trimmed === '') return auto();
+  const tokens: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  for (const ch of trimmed) {
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+      continue;
+    }
+    if (ch === ' ' && !inQuotes) {
+      if (current) tokens.push(current);
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  if (current) tokens.push(current);
+  if (tokens.length === 0) return auto();
+  return { command: tokens[0], args: tokens.slice(1) };
 }
 
 export class TerminalManager {
@@ -25,14 +62,18 @@ export class TerminalManager {
   /** 启动（或重启）某标签的 shell。cols/rows 来自渲染端 xterm 实测尺寸。 */
   spawn(tabId: string, cols: number, rows: number): void {
     this.kill(tabId); // 重入保护：不残留旧进程
-    const shell =
-      process.env.ComSpec ??
-      (process.platform === 'win32' ? 'powershell.exe' : (process.env.SHELL ?? '/bin/bash'));
+    const { command, args } = resolveShellArgv(this.deps.shell(), process.env, process.platform);
     const cwd = process.env.USERPROFILE ?? process.env.HOME ?? '.';
     const env = Object.fromEntries(
       Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined),
     );
-    const pty = ptySpawn(shell, [], { name: 'xterm-color', cols, rows, cwd, env });
+    let pty: IPty;
+    try {
+      pty = ptySpawn(command, args, { name: 'xterm-color', cols, rows, cwd, env });
+    } catch (error) {
+      // 同步 spawn 失败（如可执行文件不存在）→ 通道拒绝 → 渲染端 reportIpcError 反馈（评审：原静默空白）
+      throw new Error(`终端启动失败：${command}——${String(error)}`, { cause: error });
+    }
     pty.onData(data => this.deps.sendData(tabId, data));
     pty.onExit(() => {
       // 身份校验：只处理「当前注册的这个 pty」的退出——重入 spawn 先杀旧再开新，

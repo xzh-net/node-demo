@@ -56,7 +56,7 @@ function CategoryContent({
     case 'editor':
       return <EditorCategory />;
     case 'terminal':
-      return <TerminalCategory />;
+      return <TerminalCategory settings={settings} update={update} />;
     case 'application':
       return <ApplicationCategory settings={settings} update={update} />;
     case 'data':

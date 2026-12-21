@@ -197,6 +197,7 @@ export function createShell(config: ShellConfig): ShellHandle {
   // 关窗必须 killAll（Windows 子进程不随父进程自动退出）
   const terminalManager = new TerminalManager({
     sendData: (tabId, data) => sendEvent('term:data', { tabId, data }),
+    shell: () => store.get().terminal.shell, // D18：设置驱动（''=自动，见 resolveShellArgv）
     onExit: tabId => {
       const tab = tabRegistry.get(tabId);
       if (tab && !tab.title.includes('已退出')) {
