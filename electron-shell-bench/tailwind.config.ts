@@ -10,26 +10,27 @@ const config: Config = {
     extend: {
       colors: {
         // 机身：带蓝调的深灰（比纯 slate 更有"设备感"）——
-        // 色值唯一来源 = shared/palette.ts（D18），此处只映射 CSS 变量
+        // 色值唯一来源 = shared/palette.ts（D18），此处映射 CSS 变量；
+        // alpha 修饰（/15、/40 等）走 rgb 通道形态——裸 var() 会丢透明度（终审 Critical#1）
         graphite: {
-          DEFAULT: 'var(--graphite)',
-          700: 'var(--graphite-700)',
-          800: 'var(--graphite-800)',
-          900: 'var(--graphite-900)',
+          DEFAULT: 'rgb(var(--graphite-rgb) / <alpha-value>)',
+          700: 'rgb(var(--graphite-700-rgb) / <alpha-value>)',
+          800: 'rgb(var(--graphite-800-rgb) / <alpha-value>)',
+          900: 'rgb(var(--graphite-900-rgb) / <alpha-value>)',
         },
         // 浅色底：冷调雾白（非纯白，让白卡片浮起来）
-        mist: 'var(--mist)',
+        mist: 'rgb(var(--mist-rgb) / <alpha-value>)',
         // 主色：信号青（校准/测量仪器的指示色）
         signal: {
-          DEFAULT: 'var(--signal)',
-          50: 'var(--signal-50)',
-          100: 'var(--signal-100)',
-          400: 'var(--signal-400)',
-          500: 'var(--signal-500)',
-          600: 'var(--signal-600)',
-          700: 'var(--signal-700)',
+          DEFAULT: 'rgb(var(--signal-rgb) / <alpha-value>)',
+          50: 'rgb(var(--signal-50-rgb) / <alpha-value>)',
+          100: 'rgb(var(--signal-100-rgb) / <alpha-value>)',
+          400: 'rgb(var(--signal-400-rgb) / <alpha-value>)',
+          500: 'rgb(var(--signal-500-rgb) / <alpha-value>)',
+          600: 'rgb(var(--signal-600-rgb) / <alpha-value>)',
+          700: 'rgb(var(--signal-700-rgb) / <alpha-value>)',
         },
-        // 读数色：仪表琥珀（数值高亮专用；不随 accent 变）
+        // 读数色：仪表琥珀（数值高亮专用；不随 accent 变，无 alpha 修饰使用 → 保持 hex）
         readout: '#F59E0B',
       },
       fontFamily: {

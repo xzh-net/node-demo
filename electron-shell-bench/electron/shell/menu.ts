@@ -10,6 +10,7 @@
 
 import { Menu, app, BrowserWindow, type WebContents } from 'electron';
 import { ZOOM_STEP } from '../../shared/settings.ts';
+import { popupCoords } from './menu-coords.ts';
 import { defineHandler } from './ipc/define-handler.ts';
 import { num } from './ipc/validate.ts';
 
@@ -126,7 +127,9 @@ export function registerMenuHandlers(getMainWindow: () => BrowserWindow | null):
     // 弹二级子菜单本身，而不是整个顶级菜单——menu.popup 弹顶级层会先显示
     // "帮助 ▸"入口行再级联出条目，形成三级观感（用户裁定：标题栏 → 条目，两级）。
     const popupTarget = target.submenu ?? menu;
-    popupTarget.popup({ window, x: Math.round(x), y: Math.round(y) });
+    // 终审 Important#2：渲染端坐标是缩放后的 CSS px，原生 popup 收窗口 DIP → 乘 zoomFactor
+    const coords = popupCoords(x, y, window.webContents.getZoomFactor());
+    popupTarget.popup({ window, x: coords.x, y: coords.y });
     return { ok: true } as const;
   });
 }

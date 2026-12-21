@@ -117,12 +117,16 @@ export function createShell(config: ShellConfig): ShellHandle {
 
   // ── 会话持久化（D18/评审 Q5-Q8）：注册表变更 → 500ms 合并写；仅 restoreTabs=true 写 ──
   let sessionTimer: NodeJS.Timeout | null = null;
+  // 会话落盘闸门（终审 Important#1）：首次用户动作或"开启恢复"后才放行——
+  // 否则启动恢复期的自动导航补丁/关窗冲刷会把 maxTabs 截断后的会话回写覆盖原文件
+  let sessionSaveArmed = false;
   const persistSessionNow = (): void => {
     if (sessionTimer) {
       clearTimeout(sessionTimer);
       sessionTimer = null;
     }
     if (!store.get().browser.restoreTabs) return;
+    if (!sessionSaveArmed) return; // 无用户动作：保留原会话文件（截断不落盘）
     const snap = tabRegistry.snapshot();
     const urls = snap.tabs
       .filter(tab => tab.kind === 'web' && tab.url !== undefined)
@@ -141,6 +145,7 @@ export function createShell(config: ShellConfig): ShellHandle {
     }
   };
   const scheduleSessionSave = (): void => {
+    if (!sessionSaveArmed) return; // 终审 Important#1：启动恢复期自动变更不回写
     if (!store.get().browser.restoreTabs) return;
     if (sessionTimer) clearTimeout(sessionTimer);
     sessionTimer = setTimeout(persistSessionNow, 500);
@@ -224,9 +229,13 @@ export function createShell(config: ShellConfig): ShellHandle {
   let lastRestoreTabs = false;
   const onSettingsApplied = (settings: AppSettings): void => {
     applyZoom(settings);
+    // 终审 Important#5：主题/调色板切换 → 窗口与已建视图底色同步（创建期底色不够）
+    mainWindow?.setBackgroundColor(resolvedBg());
+    tabHost?.refreshBackground();
     if (settings.browser.restoreTabs !== lastRestoreTabs) {
       lastRestoreTabs = settings.browser.restoreTabs;
       if (lastRestoreTabs) {
+        sessionSaveArmed = true; // 开启恢复 = 用户动作，放行落盘（Q6b）
         persistSessionNow();
       } else {
         void clearSession(app.getPath('userData')).catch(error =>
@@ -262,6 +271,10 @@ export function createShell(config: ShellConfig): ShellHandle {
     terminal: terminalManager,
     // 激活页变化（切换/新建/关闭回落）→ 调试工具跟随接力
     onActivated: () => devtools.follow(),
+    // 终审 Important#1：用户动作放行会话落盘（启动期自动变更一律不回写）
+    onUserMutation: () => {
+      sessionSaveArmed = true;
+    },
   });
 
   const updater = new Updater({
@@ -300,7 +313,8 @@ export function createShell(config: ShellConfig): ShellHandle {
     await store.load();
     lastRestoreTabs = store.get().browser.restoreTabs; // Q6：校准首笔 commit 的比较基线
 
-    // D18 会话恢复（评审 Q5/Q8）：仅 web URL；activeUrl 匹配才改激活（否则保持种子默认）
+    // D18 会话恢复（评审 Q5/Q8）：仅 web URL；activeUrl 匹配才改激活（否则保持种子默认）。
+    // 落盘闸门 sessionSaveArmed 在启动期恒 false → 恢复/导航补丁一律不回写（终审 Important#1）
     if (store.get().browser.restoreTabs) {
       const session = await loadSession(app.getPath('userData'));
       for (const url of session.urls) {
@@ -311,9 +325,10 @@ export function createShell(config: ShellConfig): ShellHandle {
         }
       }
       if (session.activeUrl) {
-        const target = tabRegistry
-          .snapshot()
-          .tabs.find(tab => tab.kind === 'web' && tab.url === session.activeUrl);
+        const webTabs = tabRegistry.snapshot().tabs.filter(tab => tab.kind === 'web');
+        const target =
+          webTabs.find(tab => tab.url === session.activeUrl) ??
+          webTabs[0]; // 终审 Important#1：activeUrl 被 maxTabs 截断 → 回退首个恢复 web
         if (target) tabRegistry.activate(target.id);
       }
     }

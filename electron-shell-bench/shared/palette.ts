@@ -82,22 +82,36 @@ export const SIGNALS: Record<Accent, SignalTokens> = {
   },
 };
 
-/** 选定套 → :root CSS 变量表（App 在首绘前写入；键名与 tailwind.config 的 var() 引用一致）。 */
+/** hex → rgb 通道串（'#F4F6F9' → '244 246 249'）——Tailwind `rgb(var(--x-rgb) / <alpha-value>)`
+ *  形态的原料：裸 var() 无法承载 /15 等透明度修饰（终审 Critical#1），通道形态是官方模式。 */
+function channels(hex: string): string {
+  const digits = hex.replace('#', '');
+  return [0, 2, 4]
+    .map(index => parseInt(digits.slice(index, index + 2), 16))
+    .join(' ');
+}
+
+/** 选定套 → :root CSS 变量表（App 在首绘前写入）。
+ *  每个 token 同时产出 hex（主进程/终端/e2e 断言用）与 rgb 通道（Tailwind 用）两种变量。 */
 export function cssVars(palette: Palette, accent: Accent): Record<string, string> {
   const s = SURFACES[palette];
   const a = SIGNALS[accent];
-  return {
-    '--mist': s.mist,
-    '--graphite': s.graphite,
-    '--graphite-700': s.graphite700,
-    '--graphite-800': s.graphite800,
-    '--graphite-900': s.graphite900,
-    '--signal': a.DEFAULT,
-    '--signal-50': a[50],
-    '--signal-100': a[100],
-    '--signal-400': a[400],
-    '--signal-500': a[500],
-    '--signal-600': a[600],
-    '--signal-700': a[700],
+  const vars: Record<string, string> = {};
+  const put = (name: string, hex: string): void => {
+    vars[name] = hex;
+    vars[`${name}-rgb`] = channels(hex);
   };
+  put('--mist', s.mist);
+  put('--graphite', s.graphite);
+  put('--graphite-700', s.graphite700);
+  put('--graphite-800', s.graphite800);
+  put('--graphite-900', s.graphite900);
+  put('--signal', a.DEFAULT);
+  put('--signal-50', a[50]);
+  put('--signal-100', a[100]);
+  put('--signal-400', a[400]);
+  put('--signal-500', a[500]);
+  put('--signal-600', a[600]);
+  put('--signal-700', a[700]);
+  return vars;
 }

@@ -34,12 +34,16 @@ describe('palette（D18 色板唯一来源）', () => {
     expect(new Set(signals).size).toBe(3);
   });
 
-  it('cssVars 产出全部 CSS 变量且与表同源', () => {
+  it('cssVars 产出全部 CSS 变量且与表同源（hex 供主进程/e2e，rgb 通道供 Tailwind alpha）', () => {
     const vars = cssVars('neutral', 'indigo');
-    expect(Object.keys(vars)).toHaveLength(12); // mist + graphite×4 + signal×7
+    expect(Object.keys(vars)).toHaveLength(24); // 12 hex + 12 rgb 通道
     expect(vars['--mist']).toBe(SURFACES.neutral.mist);
     expect(vars['--graphite-900']).toBe(SURFACES.neutral.graphite900);
     expect(vars['--signal']).toBe(SIGNALS.indigo.DEFAULT);
     expect(vars['--signal-500']).toBe(SIGNALS.indigo[500]);
+    // rgb 通道（Tailwind `rgb(var(--x-rgb) / <alpha-value>)` 透明度修饰的原料）
+    expect(vars['--mist-rgb']).toBe('245 245 246'); // neutral mist #F5F5F6
+    expect(vars['--signal-400-rgb']).toBe('129 140 248'); // indigo 400 #818CF8
+    expect(vars['--graphite-900-rgb']).toBe('27 27 30'); // neutral #1B1B1E
   });
 });

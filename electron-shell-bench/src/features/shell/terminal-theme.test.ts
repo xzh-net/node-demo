@@ -54,4 +54,17 @@ describe('terminal-theme（终端背景按主题适配）', () => {
       expect(gap).toBeGreaterThanOrEqual(0.35);
     }
   });
+
+  it('terminalPalette 跟随整机调色板（终审 Important#3）：sand/neutral 底与字随 SURFACES', () => {
+    const sandDark = terminalPalette(true, 'sand');
+    expect(sandDark.xterm.background).toBe(SURFACES.sand.graphite);
+    expect(sandDark.xterm.foreground).toBe('#E2E8F0'); // 深色前景恒定
+    const sandLight = terminalPalette(false, 'sand');
+    expect(sandLight.xterm.background).toBe(SURFACES.sand.mist);
+    expect(sandLight.xterm.foreground).toBe(SURFACES.sand.graphite);
+    const neutral = terminalPalette(false, 'neutral');
+    expect(neutral.xterm.background).toBe(SURFACES.neutral.mist);
+    // 默认参数 = graphite（既有调用不回归）
+    expect(terminalPalette(true)).toEqual(terminalPalette(true, 'graphite'));
+  });
 });

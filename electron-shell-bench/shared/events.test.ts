@@ -45,6 +45,40 @@ describe('isSettingsPayload', () => {
     expect(isSettingsPayload({ ...validPayload, sections: [{ id: 'a' }] })).toBe(false);
     expect(isSettingsPayload({ ...validPayload, sections: [null] })).toBe(false);
   });
+
+  it('拒绝 D18 新字段损坏（终审 Important#4：terminal 分区 / appearance 新字段 / restoreTabs）', () => {
+    const s = DEFAULT_SETTINGS;
+    // terminal 分区缺失 / 字段类型错
+    expect(
+      isSettingsPayload({ ...validPayload, settings: { ...s, terminal: undefined } }),
+    ).toBe(false);
+    expect(
+      isSettingsPayload({
+        ...validPayload,
+        settings: { ...s, terminal: { fontSize: 'x', fontFamily: '', shell: '' } },
+      }),
+    ).toBe(false);
+    // appearance 新字段类型错
+    expect(
+      isSettingsPayload({
+        ...validPayload,
+        settings: { ...s, appearance: { ...s.appearance, palette: 42 } },
+      }),
+    ).toBe(false);
+    expect(
+      isSettingsPayload({
+        ...validPayload,
+        settings: { ...s, appearance: { ...s.appearance, zoom: '100' } },
+      }),
+    ).toBe(false);
+    // restoreTabs 类型错
+    expect(
+      isSettingsPayload({
+        ...validPayload,
+        settings: { ...s, browser: { ...s.browser, restoreTabs: 'yes' } },
+      }),
+    ).toBe(false);
+  });
 });
 
 describe('isMaximizeState', () => {

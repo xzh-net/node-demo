@@ -1,7 +1,7 @@
 // e2e：设置接线批次（D18）——重置设置两步确认回默认、且不影响标签。
 // 通道语义（spec §5.5）：settings:reset 只重置设置文件，标签与窗口状态不动。
 
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import type { AddressInfo } from 'node:net';
@@ -119,13 +119,38 @@ test('调色板与强调色：settings → CSS 变量与 data 属性，色板按
     await expect.poll(async () => (await readVars()).accent).toBe('indigo');
     expect((await readVars()).signal).not.toBe(base.signal);
 
+    // 终审 Critical#1：暗色下 Tailwind alpha 修饰必须保留（裸 var 会退化成 100% 纯色）
+    await invokeOn(window, 'settings:update', { appearance: { theme: 'dark' } });
+    await expect
+      .poll(() => window.evaluate(() => document.documentElement.classList.contains('dark')))
+      .toBe(true);
+    const railBg = (): Promise<string> =>
+      window.evaluate(() => {
+        const el = document.querySelector('nav[data-testid="rail"] button');
+        return el ? getComputedStyle(el).backgroundColor : '';
+      });
+    // 按钮带 transition-colors：轮询等过渡落定（瞬间读会拿到过渡起点的浅色值）
+    // 此刻 accent=indigo → 15% 应为靛蓝（同时证明 accent 流入 alpha 链）
+    await expect.poll(railBg).toBe('rgba(129, 140, 248, 0.15)');
+    // 终审 Review Focus#1：暗色色板值到位（sand 机身 900）
+    await invokeOn(window, 'settings:update', { appearance: { palette: 'sand' } });
+    await expect
+      .poll(() =>
+        window.evaluate(() =>
+          getComputedStyle(document.documentElement).getPropertyValue('--graphite-900').trim(),
+        ),
+      )
+      .toBe('#262119');
+
     // 色板按钮真实可点（设置页 → 外观分类默认可见）
     await window.getByTestId('tab-bar').getByText('设置', { exact: true }).click();
     await window.getByRole('button', { name: '调色板 sand' }).click();
     await expect.poll(async () => (await readVars()).palette).toBe('sand');
 
-    // 复原默认
-    await invokeOn(window, 'settings:update', { appearance: { palette: 'graphite', accent: 'signal' } });
+    // 复原默认（含主题）
+    await invokeOn(window, 'settings:update', {
+      appearance: { palette: 'graphite', accent: 'signal', theme: 'system' },
+    });
     await expect.poll(async () => (await readVars()).mist).toBe('#F4F6F9');
     await expect.poll(async () => (await readVars()).signal).toBe('#0D9488');
   } finally {
@@ -228,6 +253,83 @@ test('恢复上次标签：开启 → web 标签 → 重启恢复且地址栏可
     await appD.close();
   } finally {
     await new Promise<void>(resolve => navServer.close(() => resolve()));
+  }
+});
+
+test('窗口底色随主题/调色板刷新（终审 Important#5）', async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'shellbench-winbg-'));
+  const app = await electron.launch({
+    args: ['.'],
+    env: { ...process.env, SHELLBENCH_USER_DATA_DIR: userData },
+  });
+
+  try {
+    const window = await waitForMainWindow(app);
+    const readBg = (): Promise<string> =>
+      app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBackgroundColor());
+
+    expect(await readBg()).toBe('#F4F6F9'); // 默认亮色 mist
+
+    await invokeOn(window, 'settings:update', { appearance: { theme: 'dark' } });
+    await expect.poll(readBg).toBe('#141D27'); // graphite-900
+
+    await invokeOn(window, 'settings:update', { appearance: { palette: 'sand' } });
+    await expect.poll(readBg).toBe('#262119'); // sand 暗色机身（palette 流入）
+
+    // 复原
+    await invokeOn(window, 'settings:update', {
+      appearance: { theme: 'system', palette: 'graphite' },
+    });
+    await expect.poll(readBg).toBe('#F4F6F9');
+  } finally {
+    await app.close();
+  }
+});
+
+test('恢复守卫：maxTabs 截断不回写会话 + activeUrl 被截断时回退激活（终审 Important#1）', async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'shellbench-restore-guard-'));
+  const urlA = 'http://localhost:1/a';
+  const urlB = 'http://localhost:2/b';
+  // 预置 settings（已开启恢复 + 上限1，启动即进入截断场景；Q6b 的开启即存不介入）
+  await writeFile(
+    join(userData, 'shellbench-settings.json'),
+    `${JSON.stringify({ version: 2, browser: { restoreTabs: true, maxTabs: 1 } }, null, 2)}\n`,
+    'utf8',
+  );
+  // 预置会话：2 个 URL，activeUrl 指向会被截断的第 2 个
+  await writeFile(
+    join(userData, 'shellbench-session.json'),
+    `${JSON.stringify({ urls: [urlA, urlB], activeUrl: urlB }, null, 2)}\n`,
+    'utf8',
+  );
+
+  try {
+    const app = await electron.launch({
+      args: ['.'],
+      env: { ...process.env, SHELLBENCH_USER_DATA_DIR: userData },
+    });
+    const window = await waitForMainWindow(app);
+
+    // 恢复只建出 1 个（maxTabs 截断）；activeUrl 指向被截断项 → 回退激活首个恢复 web
+    const snap = (await invokeOn(window, 'tabs:get')) as unknown as {
+      tabs: Array<{ kind: string; url?: string }>;
+    };
+    const webTabs = snap.tabs.filter(t => t.kind === 'web');
+    expect(webTabs).toHaveLength(1);
+    expect(webTabs[0].url).toBe(urlA);
+    await expect(window.getByLabel('地址栏')).toHaveValue(urlA); // Q5 回退激活
+
+    // 等过 500ms 防抖：无守卫时这里会把截断后的 [a] 回写覆盖会话（终审 Important#1）
+    await new Promise(r => setTimeout(r, 900));
+    await app.close();
+
+    const { readFile } = await import('node:fs/promises');
+    const raw = JSON.parse(
+      await readFile(join(userData, 'shellbench-session.json'), 'utf8'),
+    ) as { urls: string[] };
+    expect(raw.urls).toEqual([urlA, urlB]); // 恢复是只读操作：截断不得回写
+  } finally {
+    // 独立临时目录，无须清理
   }
 });
 

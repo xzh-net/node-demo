@@ -8,30 +8,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** settings:changed 载荷：settings 五个分区齐全且字段类型正确 + sections 形状正确。 */
+/** settings:changed 载荷：settings 六个分区齐全且字段类型正确 + sections 形状正确。 */
 export function isSettingsPayload(value: unknown): value is SettingsPayload {
   if (!isRecord(value)) return false;
   const settings = value.settings;
-  if (!isRecord(settings)) return false;
-
-  const appearance = settings.appearance;
-  const windowSection = settings.window;
-  const updateSection = settings.update;
-  const browser = settings.browser;
-  const shortcuts = settings.shortcuts;
-  const shapeOk =
-    isRecord(appearance) &&
-    typeof appearance.theme === 'string' &&
-    isRecord(windowSection) &&
-    typeof windowSection.closeBehavior === 'string' &&
-    isRecord(updateSection) &&
-    typeof updateSection.autoCheck === 'boolean' &&
-    isRecord(browser) &&
-    typeof browser.homepage === 'string' &&
-    typeof browser.maxTabs === 'number' &&
-    isRecord(shortcuts) &&
-    typeof shortcuts.newTab === 'string';
-  if (!shapeOk) return false;
+  if (!isSettingsRecord(settings)) return false;
 
   return (
     Array.isArray(value.sections) &&
@@ -41,6 +22,39 @@ export function isSettingsPayload(value: unknown): value is SettingsPayload {
         typeof section.id === 'string' &&
         typeof section.label === 'string',
     )
+  );
+}
+
+/** settings 根形状（含 D18 新字段；只做形状校验，枚举值归 sanitize）。 */
+function isSettingsRecord(settings: unknown): settings is Record<string, unknown> {
+  if (!isRecord(settings)) return false;
+  const appearance = settings.appearance;
+  const windowSection = settings.window;
+  const updateSection = settings.update;
+  const browser = settings.browser;
+  const terminal = settings.terminal;
+  const shortcuts = settings.shortcuts;
+  return (
+    isRecord(appearance) &&
+    typeof appearance.theme === 'string' &&
+    typeof appearance.palette === 'string' &&
+    typeof appearance.accent === 'string' &&
+    typeof appearance.zoom === 'number' &&
+    typeof appearance.uiFont === 'string' &&
+    isRecord(windowSection) &&
+    typeof windowSection.closeBehavior === 'string' &&
+    isRecord(updateSection) &&
+    typeof updateSection.autoCheck === 'boolean' &&
+    isRecord(browser) &&
+    typeof browser.homepage === 'string' &&
+    typeof browser.maxTabs === 'number' &&
+    typeof browser.restoreTabs === 'boolean' &&
+    isRecord(terminal) &&
+    typeof terminal.fontSize === 'number' &&
+    typeof terminal.fontFamily === 'string' &&
+    typeof terminal.shell === 'string' &&
+    isRecord(shortcuts) &&
+    typeof shortcuts.newTab === 'string'
   );
 }
 

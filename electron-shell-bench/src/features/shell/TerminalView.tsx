@@ -21,12 +21,17 @@ export function TerminalView({ tabId, active }: { tabId: string; active: boolean
   const termRef = useRef<Terminal | null>(null);
 
   const theme = useSettingsStore(state => state.settings?.appearance.theme);
+  const surfacePalette = useSettingsStore(state => state.settings?.appearance.palette);
   // 深色语义与 App 的 html class 一致：只随 theme 值重算，system 不即时跟进（全 app 同语义）
   const dark = useMemo(
     () => resolveDark(theme, window.matchMedia('(prefers-color-scheme: dark)').matches),
     [theme],
   );
-  const palette = useMemo(() => terminalPalette(dark), [dark]);
+  // 终审 Important#3：xterm 底/字随整机调色板（容器 bg-graphite 走 var 已跟随，xterm 只吃 hex）
+  const palette = useMemo(() => terminalPalette(dark, surfacePalette ?? 'graphite'), [
+    dark,
+    surfacePalette,
+  ]);
   const terminal = useSettingsStore(state => state.settings?.terminal);
   // 创建期取当前主题：effect 晚于绘制一帧，直接读 ref 免浅色首帧黑底闪现
   const darkRef = useRef(dark);

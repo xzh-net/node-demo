@@ -19,6 +19,9 @@ export interface SurfaceDeps {
   terminal: TerminalManager;
   /** 激活页变化（切换/新建/关闭回落）后的钩子——调试工具跟随接力用 */
   onActivated?(): void;
+  /** 用户发起的标签/导航变更（终审 Important#1：会话落盘仅在首次用户动作后放行，
+   *  否则启动恢复期的自动导航补丁会把截断后的会话回写覆盖原文件） */
+  onUserMutation?(): void;
 }
 
 export function registerSurfaceHandlers(deps: SurfaceDeps): void {
@@ -31,6 +34,7 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
   defineHandler('tabs:get', () => registry.snapshot());
 
   defineHandler('tabs:open', ([request]) => {
+    deps.onUserMutation?.();
     const payload = obj(request ?? {}, '打开标签参数');
 
     // D10/D12：按路由确保 feature 标签（设置标签关闭后的重开路径；未知路由抛错）
@@ -73,6 +77,7 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
   });
 
   defineHandler('tabs:close', ([request]) => {
+    deps.onUserMutation?.();
     const payload = obj(request ?? {}, '关闭标签参数');
     const tabId = nonEmptyStr(payload.tabId, '标签编号');
     const closing = registry.get(tabId);
@@ -93,6 +98,7 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
   });
 
   defineHandler('tabs:activate', ([request]) => {
+    deps.onUserMutation?.();
     const payload = obj(request ?? {}, '切换标签参数');
     const tabId = nonEmptyStr(payload.tabId, '标签编号');
     if (!registry.activate(tabId)) throw new Error('标签不存在');
@@ -102,6 +108,7 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
   });
 
   defineHandler('browser:navigate', ([request]) => {
+    deps.onUserMutation?.();
     const payload = obj(request ?? {}, '导航参数');
     const url = normalizeAddress(nonEmptyStr(payload.url, '地址'));
     if (!url) throw new Error('地址无效（仅支持 http/https）');
@@ -126,6 +133,7 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
   });
 
   defineHandler('browser:back', () => {
+    deps.onUserMutation?.();
     const view = deps.getHost()?.getActiveView(registry.active()?.id ?? null);
     if (!view || !view.webContents.navigationHistory.canGoBack()) return { ok: false };
     view.webContents.navigationHistory.goBack();
@@ -133,6 +141,7 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
   });
 
   defineHandler('browser:forward', () => {
+    deps.onUserMutation?.();
     const view = deps.getHost()?.getActiveView(registry.active()?.id ?? null);
     if (!view || !view.webContents.navigationHistory.canGoForward()) return { ok: false };
     view.webContents.navigationHistory.goForward();
@@ -140,6 +149,7 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
   });
 
   defineHandler('browser:reload', () => {
+    deps.onUserMutation?.();
     const view = deps.getHost()?.getActiveView(registry.active()?.id ?? null);
     if (!view) throw new Error('当前没有可刷新的标签');
     view.webContents.reload();

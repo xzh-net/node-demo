@@ -154,6 +154,13 @@ export class TabHost {
   }
 
   /** 窗口 resize 时重排所有视图。 */
+  /** 刷新已建视图底色（D18 主题/调色板切换后调用；创建期底色见 ensureView，终审 Important#5） */
+  refreshBackground(): void {
+    for (const view of this.views.values()) {
+      if (!view.webContents.isDestroyed()) view.setBackgroundColor(this.deps.backgroundColor());
+    }
+  }
+
   relayout(): void {
     for (const view of this.views.values()) {
       this.layoutView(view);
