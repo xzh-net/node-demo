@@ -12,14 +12,32 @@ export const SETTINGS_VERSION = 2 as const;
 
 const THEMES = ['light', 'dark', 'system'] as const;
 const CLOSE_BEHAVIORS = ['exit', 'tray'] as const;
+// D18 接线批次：调色板/强调色枚举（值域锁定 UI 色板按钮与 CSS 变量表两处）
+const PALETTES = ['graphite', 'neutral', 'sand'] as const;
+const ACCENTS = ['signal', 'indigo', 'rose'] as const;
 
 export type Theme = (typeof THEMES)[number];
 export type CloseBehavior = (typeof CLOSE_BEHAVIORS)[number];
+export type Palette = (typeof PALETTES)[number];
+export type Accent = (typeof ACCENTS)[number];
+
+/** 界面缩放夹紧范围（%）——菜单 zoom 与设置步进器同源（D18 单一事实源） */
+export const ZOOM_MIN = 50;
+export const ZOOM_MAX = 200;
+export const ZOOM_STEP = 10;
 
 export interface AppSettings {
   version: typeof SETTINGS_VERSION;
   appearance: {
     theme: Theme;
+    /** 整机表面色（D18，CSS 变量 data-palette 驱动） */
+    palette: Palette;
+    /** 主色色阶（D18，CSS 变量 data-accent 驱动） */
+    accent: Accent;
+    /** 界面缩放百分比（D18，驱动 shell 窗口 zoomFactor） */
+    zoom: number;
+    /** 界面字体族（'' = 系统默认，CSS 变量 --ui-font） */
+    uiFont: string;
   };
   window: {
     closeBehavior: CloseBehavior;
@@ -33,6 +51,16 @@ export interface AppSettings {
     homepage: string;
     /** 标签数量上限（tab-registry 强制执行） */
     maxTabs: number;
+    /** 退出时保存 web 标签、启动时恢复（D18，session.json） */
+    restoreTabs: boolean;
+  };
+  terminal: {
+    /** 终端字号 px（D18，驱动 xterm fontSize） */
+    fontSize: number;
+    /** 终端字体族（'' = 内置等宽栈） */
+    fontFamily: string;
+    /** 启动 shell（'' = 自动：ComSpec / 平台回退） */
+    shell: string;
   };
   shortcuts: {
     /** 新建标签页快捷键（渲染端本地处理） */
@@ -47,15 +75,17 @@ export type SettingsPatch = {
   window?: Partial<AppSettings['window']>;
   update?: Partial<AppSettings['update']>;
   browser?: Partial<AppSettings['browser']>;
+  terminal?: Partial<AppSettings['terminal']>;
   shortcuts?: Partial<AppSettings['shortcuts']>;
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
   version: SETTINGS_VERSION,
-  appearance: { theme: 'system' },
+  appearance: { theme: 'system', palette: 'graphite', accent: 'signal', zoom: 100, uiFont: '' },
   window: { closeBehavior: 'exit' },
   update: { autoCheck: true },
-  browser: { homepage: '', maxTabs: 12 }, // 空 = 空白新标签页（D13，不预载示例站）
+  browser: { homepage: '', maxTabs: 12, restoreTabs: false }, // 空 = 空白新标签页（D13，不预载示例站）
+  terminal: { fontSize: 13, fontFamily: '', shell: '' },
   shortcuts: { newTab: 'Ctrl+T' },
 };
 
@@ -118,17 +148,27 @@ export function sanitizeSettings(input: unknown, base: AppSettings = DEFAULT_SET
   const windowSection = asRecord(root.window);
   const updateSection = asRecord(root.update);
   const browserSection = asRecord(root.browser);
+  const terminalSection = asRecord(root.terminal);
   const shortcutSection = asRecord(root.shortcuts);
 
   // 遗留值迁移：早期草稿用过 auto / quit，这里顺手改写为现行枚举。
   const themeRaw = appearance.theme === 'auto' ? 'system' : appearance.theme;
   const closeRaw = windowSection.closeBehavior === 'quit' ? 'exit' : windowSection.closeBehavior;
   const newTab = asNonEmptyString(shortcutSection.newTab, base.shortcuts.newTab).slice(0, 32);
+  // 字符串字段：合法 string 透传（空串是语义值"自动/系统默认"），类型错误回落基准
+  const uiFont = typeof appearance.uiFont === 'string' ? appearance.uiFont : base.appearance.uiFont;
+  const termFontFamily =
+    typeof terminalSection.fontFamily === 'string' ? terminalSection.fontFamily : base.terminal.fontFamily;
+  const termShell = typeof terminalSection.shell === 'string' ? terminalSection.shell : base.terminal.shell;
 
   return {
     version: SETTINGS_VERSION,
     appearance: {
       theme: asEnum(themeRaw, THEMES, base.appearance.theme),
+      palette: asEnum(appearance.palette, PALETTES, base.appearance.palette),
+      accent: asEnum(appearance.accent, ACCENTS, base.appearance.accent),
+      zoom: clampNumber(appearance.zoom, ZOOM_MIN, ZOOM_MAX, base.appearance.zoom),
+      uiFont,
     },
     window: {
       closeBehavior: asEnum(closeRaw, CLOSE_BEHAVIORS, base.window.closeBehavior),
@@ -139,6 +179,12 @@ export function sanitizeSettings(input: unknown, base: AppSettings = DEFAULT_SET
     browser: {
       homepage: asHomepage(browserSection.homepage, base.browser.homepage),
       maxTabs: clampNumber(browserSection.maxTabs, 1, 30, base.browser.maxTabs),
+      restoreTabs: asBool(browserSection.restoreTabs, base.browser.restoreTabs),
+    },
+    terminal: {
+      fontSize: clampNumber(terminalSection.fontSize, 8, 32, base.terminal.fontSize),
+      fontFamily: termFontFamily,
+      shell: termShell,
     },
     shortcuts: {
       // 兜底：即使绕过 UI 直接改磁盘/IPC，保留键也回落默认（UI 录制时已先行拒绝）
@@ -155,6 +201,7 @@ export function mergeSettingsPatch(base: AppSettings, patch: SettingsPatch): App
     window: { ...base.window, ...(patch.window ?? {}) },
     update: { ...base.update, ...(patch.update ?? {}) },
     browser: { ...base.browser, ...(patch.browser ?? {}) },
+    terminal: { ...base.terminal, ...(patch.terminal ?? {}) },
     shortcuts: { ...base.shortcuts, ...(patch.shortcuts ?? {}) },
   };
 }

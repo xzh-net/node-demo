@@ -11,10 +11,11 @@ describe('sanitizeSettings（信任边界）', () => {
   it('合法输入原样通过（全分区）', () => {
     const valid = {
       version: SETTINGS_VERSION,
-      appearance: { theme: 'dark' },
+      appearance: { theme: 'dark', palette: 'sand', accent: 'rose', zoom: 125, uiFont: 'Segoe UI' },
       window: { closeBehavior: 'tray' },
       update: { autoCheck: false },
-      browser: { homepage: 'https://example.org/path', maxTabs: 8 },
+      browser: { homepage: 'https://example.org/path', maxTabs: 8, restoreTabs: true },
+      terminal: { fontSize: 16, fontFamily: 'JetBrains Mono', shell: 'pwsh' },
       shortcuts: { newTab: 'Ctrl+Shift+T' },
     };
     expect(sanitizeSettings(valid)).toEqual(valid);
@@ -28,7 +29,7 @@ describe('sanitizeSettings（信任边界）', () => {
     });
     expect(result).toEqual({
       ...DEFAULT_SETTINGS,
-      appearance: { theme: 'light' },
+      appearance: { ...DEFAULT_SETTINGS.appearance, theme: 'light' },
     });
     expect('evil' in result.appearance).toBe(false);
     expect('hacker' in result).toBe(false);
@@ -156,5 +157,31 @@ describe('parseSettingsFile（读盘 + 一次性迁移，v2）', () => {
       browser: { homepage: 'https://ok.example/' },
     });
     expect(parseSettingsFile(legacy).browser.homepage).toBe('https://ok.example/');
+  });
+});
+
+describe('设置 schema 扩展（D18 接线批次）', () => {
+  it('appearance 新字段净化：palette/accent 枚举回落、zoom 夹紧、uiFont 空串与类型', () => {
+    const bad = sanitizeSettings({ appearance: { palette: 'nope', accent: 'nope', zoom: 999, uiFont: 123 } }).appearance;
+    expect(bad.palette).toBe('graphite');
+    expect(bad.accent).toBe('signal');
+    expect(bad.zoom).toBe(200);
+    expect(bad.uiFont).toBe('');
+    expect(sanitizeSettings({ appearance: { zoom: 10 } }).appearance.zoom).toBe(50);
+    const ok = sanitizeSettings({ appearance: { palette: 'sand', accent: 'rose', zoom: 125, uiFont: 'Segoe UI' } }).appearance;
+    expect(ok).toEqual({ theme: 'system', palette: 'sand', accent: 'rose', zoom: 125, uiFont: 'Segoe UI' });
+  });
+
+  it('terminal 分区净化：fontSize 夹紧、fontFamily/shell 任意字符串透传、类型回落', () => {
+    expect(sanitizeSettings({ terminal: { fontSize: 999, fontFamily: 'X', shell: 'pwsh' } }).terminal)
+      .toEqual({ fontSize: 32, fontFamily: 'X', shell: 'pwsh' });
+    expect(sanitizeSettings({ terminal: { fontSize: 4, fontFamily: 7, shell: null } }).terminal)
+      .toEqual({ fontSize: 8, fontFamily: '', shell: '' });
+    expect(sanitizeSettings({}).terminal).toEqual({ fontSize: 13, fontFamily: '', shell: '' });
+  });
+
+  it('browser.restoreTabs 布尔净化', () => {
+    expect(sanitizeSettings({ browser: { restoreTabs: true } }).browser.restoreTabs).toBe(true);
+    expect(sanitizeSettings({ browser: { restoreTabs: 'x' } }).browser.restoreTabs).toBe(false);
   });
 });
