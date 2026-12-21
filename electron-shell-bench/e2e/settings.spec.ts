@@ -66,3 +66,22 @@ test('重置设置：两步确认回默认，且不影响标签', async () => {
     await app.close();
   }
 });
+
+test('数据文件夹：app:open-user-data 打开 userData 目录返回 ok', async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'shellbench-datafolder-'));
+  const app = await electron.launch({
+    args: ['.'],
+    env: { ...process.env, SHELLBENCH_USER_DATA_DIR: userData },
+  });
+
+  try {
+    const window = await waitForMainWindow(app);
+    const result = (await invokeOn(window, 'app:open-user-data')) as unknown as {
+      ok: boolean;
+      error?: string;
+    };
+    expect(result.ok, result.error).toBe(true); // 测试机会短暂弹出资源管理器（spec §7 可接受）
+  } finally {
+    await app.close();
+  }
+});

@@ -39,6 +39,7 @@ export interface IpcMap {
   'app:toggle-devtools': { args: []; result: DevtoolsState };
   // 查询调试工具状态（e2e/未来 UI 指示器用；生产恒 { open: false, target: null }）
   'app:devtools-state': { args: []; result: DevtoolsState };
+  'app:open-user-data': { args: []; result: { ok: boolean; error?: string } };
   'settings:get': { args: []; result: SettingsPayload };
   'settings:update': { args: [patch: SettingsPatch]; result: SettingsPayload };
   'settings:reset': { args: []; result: SettingsPayload };

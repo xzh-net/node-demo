@@ -6,7 +6,7 @@
 //      → 标签宿主接线 → 托盘同步 → 更新器接线 → 激活能力
 // 业务侧只需要在 electron/index.ts 里调用本函数并传入 config（设计 §5.2）。
 
-import { app, BrowserWindow, dialog, nativeTheme } from 'electron';
+import { app, BrowserWindow, dialog, nativeTheme, shell } from 'electron';
 import { join } from 'node:path';
 import os from 'node:os';
 import type { InvokeChannel } from '../../shared/ipc-channels.ts';
@@ -157,6 +157,12 @@ export function createShell(config: ShellConfig): ShellHandle {
     os: `${os.type()} ${os.arch()} ${os.release()}`,
     packaged: app.isPackaged,
   }));
+
+  // D18 数据文件夹：打开 userData 目录（openPath 成功返回空串）
+  defineHandler('app:open-user-data', async () => {
+    const error = await shell.openPath(app.getPath('userData'));
+    return error ? { ok: false as const, error } : { ok: true as const };
+  });
 
   // F12（渲染端 keydown → 此通道）/ 菜单 Ctrl+Shift+I → 同一状态机（D17：全模式可用）。
   // 动态绑定：目标 = 当前激活页（web 标签 → 该视图；否则宿主）；

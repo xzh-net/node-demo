@@ -404,8 +404,17 @@ export function DataCategory() {
       <Section title="数据">
         <ActionRow
           label="数据文件夹"
-          hint="打开存放设置与日志的 userData 目录（占位）"
+          hint="打开存放设置与日志的 userData 目录"
           actionLabel="打开文件夹"
+          onClick={() => {
+            void window.shellbench
+              .invoke('app:open-user-data')
+              .then(result => {
+                const { ok, error } = result as { ok: boolean; error?: string };
+                if (!ok) reportIpcError(new Error(error ?? '打开文件夹失败'));
+              })
+              .catch(reportIpcError);
+          }}
         />
         <ActionRow
           label="重置设置"
