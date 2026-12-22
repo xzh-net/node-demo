@@ -8,6 +8,7 @@
 import { BrowserWindow, WebContentsView, type WebContents } from 'electron';
 import type { TabRecord, TabsSnapshot } from '../../../shared/tab.ts';
 import { ROW_HEIGHT } from '../../../shared/settings.ts';
+import { PICK_TOGGLE_SCRIPT } from '../comment-pick.ts';
 import { isDevtoolsUndocked } from '../devtools.ts';
 import { logWarn } from '../logging.ts';
 import { openExternalSafely } from '../safe-open.ts';
@@ -116,13 +117,19 @@ export class TabHost {
       return { action: 'deny' };
     });
 
-    // web 视图内的 F12：外部页面无渲染层代码，主进程输入拦截 →
-    // 与宿主 F12/菜单 Ctrl+Shift+I 汇入同一动态绑定状态机（D17：全模式可用）。
-    // 只拦 F12（Ctrl+Shift+I 归菜单加速器，避免双路径同按一次互相抵消）。
+    // web 视图内的快捷键：外部页面无渲染层代码，由主进程 before-input 拦截。
+    // F12 → 调试状态机（与宿主 F12/菜单 Ctrl+Shift+I 汇入同一动态绑定，D17 全模式可用）；
+    // Ctrl+Shift+C → 元素选择 toggle（D21，与地址栏按钮同一入口）。其余键放行给页面。
     contents.on('before-input-event', (event, input) => {
-      if (input.type === 'keyDown' && input.key === 'F12') {
+      if (input.type !== 'keyDown') return;
+      if (input.key === 'F12') {
         event.preventDefault();
         this.deps.toggleDevtools();
+        return;
+      }
+      if (input.key === 'C' && input.control && input.shift && !input.alt && !input.meta) {
+        event.preventDefault();
+        this.togglePick();
       }
     });
 
@@ -198,6 +205,17 @@ export class TabHost {
   getActiveView(activeId: string | null): WebContentsView | null {
     if (!activeId) return null;
     return this.views.get(activeId) ?? null;
+  }
+
+  /** D21：切换激活 web 视图的元素选择（同一注入脚本反复执行 = 自含 toggle）。
+   *  返回是否已发起切换（无激活视图/视图已毁 → false，通道回 ok:false）。 */
+  togglePick(): boolean {
+    const view = this.getActiveView(this.deps.registry.active()?.id ?? null);
+    if (!view || view.webContents.isDestroyed()) return false;
+    void view.webContents.executeJavaScript(PICK_TOGGLE_SCRIPT).catch(error => {
+      logWarn('tab-host', `元素选择脚本执行失败：${String(error)}`);
+    });
+    return true;
   }
 
   destroyAll(): void {

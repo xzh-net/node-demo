@@ -84,6 +84,8 @@ export interface IpcMap {
   'browser:reload': { args: []; result: { ok: true } };
   'history:list': { args: [limit?: number]; result: { entries: HistoryEntry[] } };
   'history:clear': { args: []; result: { ok: true } };
+  /** D21：切换激活视图的元素选择脚本（注入式，页面侧自治 toggle；无激活 web 视图 → ok:false） */
+  'comment:toggle-pick': { args: []; result: { ok: boolean } };
   'browser:zoom': { args: [action: 'in' | 'out' | 'reset' | 'get']; result: { level: number } };
   'browser:open-external': { args: [request: { url: string }]; result: { ok: true } };
 

@@ -1,10 +1,9 @@
 // 地址栏右侧菜单（D20 用户截图裁定六项）的纯逻辑：
-// - 条目构造（buildMoreItems/buildHistoryItems）与动作分发（dispatchMore）与 UI/IPC 解耦——
+// - 条目构造（buildMoreItems）与动作分发（dispatchMore）与 UI/IPC 解耦——
 //   原生弹出菜单项无法被 e2e 自动点击（平台限制，仓库既有记录同族），内容与分发由本模块单测锁定
 // - Navbar只负责：取状态 → 构造条目 → menu:popup-items 原生弹出 → 按返回 id 分发
 // - 分隔线：separator=true 表示在该条目前画一条线（与截图分组一致）
-
-import type { HistoryEntry } from '../../../shared/history.ts';
+// - 历史下拉已随 D21 移除（历史按钮改造为元素选择入口；历史列表只走空白标签「最近」面板）
 
 export interface MenuItemSpec {
   /** 条目 id（分隔线无） */
@@ -28,18 +27,6 @@ export function buildMoreItems(state: { hasUrl: boolean; level: number }): MenuI
     { id: 'external', label: '在浏览器中打开', enabled: hasUrl },
     { id: 'clear', label: '清除历史记录', enabled: true, separator: true },
   ];
-}
-
-/** 历史下拉条目：id=序号（回查用）、label=title||去 scheme url；空历史给禁用占位（maru 同款）。 */
-export function buildHistoryItems(entries: readonly HistoryEntry[]): MenuItemSpec[] {
-  if (entries.length === 0) {
-    return [{ id: 'none', label: '暂无浏览记录', enabled: false }];
-  }
-  return entries.map((entry, index) => ({
-    id: `h${index}`,
-    label: entry.title || entry.url.replace(/^https?:\/\//, ''),
-    enabled: true,
-  }));
 }
 
 /** 动作侧上下文（Navbar 注入真实实现；单测注入 vi.fn）。 */

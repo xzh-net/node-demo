@@ -179,6 +179,12 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
     return { ok: true } as const;
   });
 
+  // D21：元素选择添加评论（入口）——注入式选择器在页面侧自治 toggle，
+  // 主进程只负责"对激活视图执行/再执行"（导航后脚本自然消亡 → 下次即 ON）
+  defineHandler('comment:toggle-pick', () => ({
+    ok: deps.getHost()?.togglePick() ?? false,
+  }));
+
   // 覆盖层遮罩：WebContentsView 是原生子视图，绘制在渲染层之上（web 标签激活时
   // 视图 top = CHROME_HEIGHT + ROW_HEIGHT = 108，D12 地址栏行）——快速访问弹框/
   // 顶栏下拉伸进内容区时必须让位，否则下半截被网页盖住。

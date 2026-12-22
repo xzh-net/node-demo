@@ -2,7 +2,7 @@
 // 原生弹出菜单项无法被 e2e 自动点击（平台限制），内容与分发逻辑全部在此单测锁定。
 
 import { describe, expect, it, vi } from 'vitest';
-import { buildHistoryItems, buildMoreItems, dispatchMore, type MoreOps } from './navbar-menu.ts';
+import { buildMoreItems, dispatchMore, type MoreOps } from './navbar-menu.ts';
 
 describe('buildMoreItems（... 菜单六项，用户截图裁定）', () => {
   it('六项齐全、分组分隔与截图一致', () => {
@@ -28,22 +28,6 @@ describe('buildMoreItems（... 菜单六项，用户截图裁定）', () => {
     expect(items.find(i => 'id' in i && i.id === 'external')?.enabled).toBe(false);
     expect(items.find(i => 'id' in i && i.id === 'zoom-in')?.enabled).toBe(true);
     expect(items.find(i => 'id' in i && i.id === 'clear')?.enabled).toBe(true);
-  });
-});
-
-describe('buildHistoryItems（历史下拉）', () => {
-  it('条目 id=序号、label=title||去scheme url；空历史给禁用占位', () => {
-    const items = buildHistoryItems([
-      { url: 'https://a.example/', title: '页面A', visitedAt: 1 },
-      { url: 'http://b.example/', title: '', visitedAt: 2 },
-    ]);
-    expect(items).toEqual([
-      { id: 'h0', label: '页面A', enabled: true },
-      { id: 'h1', label: 'b.example/', enabled: true },
-    ]);
-    expect(buildHistoryItems([])).toEqual([
-      { id: 'none', label: '暂无浏览记录', enabled: false },
-    ]);
   });
 });
 

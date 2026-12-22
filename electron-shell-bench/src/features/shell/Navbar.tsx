@@ -1,17 +1,24 @@
 // 地址栏行（D12 回归，仅 web 标签显示——由 App 按激活标签类型条件渲染，
 // 因此本组件内无需再判 web，禁用态直接取导航能力位）：
-// 前进/后退/刷新 + 地址输入 + 右侧功能区（D20 对标 maru，只抄功能不抄样式：
-// 历史下拉 / ... 菜单六项——均为原生弹出菜单 menu:popup-items）。
+// 前进/后退/刷新 + 地址输入 + 右侧功能区（D21 元素选择入口 + D20 ... 菜单六项——
+// ... 为原生弹出菜单 menu:popup-items；历史入口已按用户裁定改为元素选择按钮）。
 // 输入归一化在主进程 browser-nav.ts（唯一规则源）；本组件只负责采集与状态展示。
 // 视觉：胶囊输入（D13：rounded-full 外框 + 框内地球图标，sans 占位），图标全部 lucide 线性图标。
 // 菜单走原生 popup（2026-12-21 教训：渲染端下拉会遮挡 WebContentsView → 整页"跳走"）：
 // 条目构造与动作分发在 navbar-menu.ts（单测锁定），本组件只负责取状态、弹出、按 id 分发。
 
-import { ArrowLeft, ArrowRight, Globe, History, Loader2, MoreVertical, RotateCw } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Globe,
+  Loader2,
+  MoreVertical,
+  RotateCw,
+  SquareDashedMousePointer,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { HistoryEntry } from '../../../shared/history.ts';
 import { reportIpcError } from './errors.ts';
-import { buildHistoryItems, buildMoreItems, dispatchMore } from './navbar-menu.ts';
+import { buildMoreItems, dispatchMore } from './navbar-menu.ts';
 import { useShellStore } from './store.ts';
 
 export function Navbar() {
@@ -62,24 +69,8 @@ export function Navbar() {
   };
 
   const clearHistory = (): void => {
-    // 空白面板走 history:changed 事件实时刷新；历史下拉每次打开重拉，无需本地状态
+    // 空白面板走 history:changed 事件实时刷新；历史入口已改为元素选择按钮（D21）
     void window.shellbench.invoke('history:clear').catch(reportIpcError);
-  };
-
-  // 历史按钮 → 原生下拉（拉取→构造→弹出→按 id 导航；hN → entries[N]）
-  const openHistoryMenu = async (): Promise<void> => {
-    try {
-      const result = (await window.shellbench.invoke('history:list', 12)) as {
-        entries: HistoryEntry[];
-      };
-      const popup = (await window.shellbench.invoke('menu:popup-items', {
-        items: buildHistoryItems(result.entries),
-      })) as { chosen: string | null };
-      const entry = popup.chosen ? result.entries[Number(popup.chosen.slice(1))] : undefined;
-      if (entry) await navigate(entry.url);
-    } catch (error) {
-      reportIpcError(error);
-    }
   };
 
   // ... 按钮 → 原生弹出六项（打开时取缩放级定灰态；选中 id → dispatchMore）
@@ -133,17 +124,42 @@ export function Navbar() {
         />
       </div>
 
-      {/* 右侧功能区（D20 对标 maru）：历史下拉 + ... 六项——均为原生弹出（页面零遮挡） */}
+      {/* 右侧功能区：D21 元素选择入口（历史按钮按用户裁定改造）+ D20 ... 六项原生弹出 */}
       <div className="relative flex shrink-0 items-center gap-1">
-        <button
-          type="button"
-          aria-label="浏览历史"
-          aria-haspopup="menu"
-          className={buttonClass}
-          onClick={() => void openHistoryMenu()}
-        >
-          <History size={15} strokeWidth={2} aria-hidden="true" />
-        </button>
+        {/* 元素选择：注入式选择器（主进程 comment:toggle-pick；Ctrl+Shift+C 同入口）。
+            悬浮提示按用户截图：文案 + CTRL/SHIFT/C 键帽；空白标签（无视图）禁用。
+            wrapper 承载 group（禁用按钮自身不触发 hover）。 */}
+        <span className="group relative flex">
+          <button
+            type="button"
+            aria-label="选择要评论的元素"
+            className={buttonClass}
+            disabled={!currentUrl}
+            onClick={() =>
+              void window.shellbench.invoke('comment:toggle-pick').catch(reportIpcError)
+            }
+          >
+            <SquareDashedMousePointer size={15} strokeWidth={2} aria-hidden="true" />
+          </button>
+          <span
+            role="tooltip"
+            className="pointer-events-none absolute bottom-full right-0 z-30 mb-1.5 hidden whitespace-nowrap rounded-md border border-slate-200 bg-white px-2 py-1 shadow-pop group-hover:flex dark:border-white/10 dark:bg-graphite-800"
+          >
+            <span className="text-[11px] leading-5 text-slate-600 dark:text-slate-300">
+              选择要评论的元素
+            </span>
+            <span className="ml-2 flex items-center gap-1">
+              {['CTRL', 'SHIFT', 'C'].map(key => (
+                <kbd
+                  key={key}
+                  className="rounded border border-slate-200 px-1 font-mono text-[10px] leading-4 text-slate-500 dark:border-white/10 dark:text-slate-400"
+                >
+                  {key}
+                </kbd>
+              ))}
+            </span>
+          </span>
+        </span>
         <button
           type="button"
           aria-label="更多操作"

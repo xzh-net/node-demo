@@ -253,7 +253,7 @@ test('地址栏右侧功能区（原生弹出）：缩放契约 + 外开白名�
       }
     });
 
-    await window.getByRole('button', { name: '浏览历史' }).click();
+    await window.getByRole('button', { name: '更多操作' }).click();
     await expect
       .poll(async () => app.evaluate(() => (globalThis as { __popupCount?: number }).__popupCount ?? 0), {
         timeout: 10_000,
@@ -271,18 +271,24 @@ test('地址栏右侧功能区（原生弹出）：缩放契约 + 外开白名�
     expect(patched).toBe(true); // 视图存在（防空探针假绿）
     expect(vis).not.toContain(false);
 
-    // 选择链路：历史=[second, first]（最新在前）→ 点第二项（=first）的 click 回调——
-    // 与 Electron 派发用户点击执行的是同一处理器（OS 渲染/路由属 Electron 契约，
-    // 打包版截图目检；前台焦点注入方案因前台锁不稳定弃用）
+    // 选择链路：点首项（放大）的 click 回调 = 用户点击后 Electron 执行的同一处理器
+    // → 渲染端 dispatchMore → browser:zoom level+1（历史导航链由「点击导航」用例覆盖）
     await app.evaluate(() => {
       const g = globalThis as {
         __lastMenu?: { items: Array<{ click(): void }> } | null;
       };
-      g.__lastMenu?.items[1]?.click();
+      g.__lastMenu?.items[0]?.click();
     });
     await expect
-      .poll(() => window.getByLabel('地址栏').inputValue(), { timeout: 10_000 })
-      .toBe(`http://localhost:${port}/first`);
+      .poll(
+        async () =>
+          ((await invokeOn(window, 'browser:zoom', 'get')) as unknown as { level: number }).level,
+        { timeout: 10_000 },
+      )
+      .toBe(1);
+    // 弹出期间地址不变（无导航发生）
+    await expect(window.getByLabel('地址栏')).toHaveValue(`http://localhost:${port}/second`);
+    await invokeOn(window, 'browser:zoom', 'reset'); // 还原
 
     await app.close();
   } finally {

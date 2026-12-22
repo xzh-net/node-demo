@@ -13,6 +13,7 @@ export const CHANNELS = {
   browser: ['browser:navigate', 'browser:back', 'browser:forward', 'browser:reload', 'browser:zoom', 'browser:open-external'],
   term: ['term:spawn', 'term:input', 'term:resize'],
   history: ['history:list', 'history:clear'],
+  comment: ['comment:toggle-pick'],
   update: ['update:check', 'update:status', 'update:quit-and-install'],
 } as const;
 
