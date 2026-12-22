@@ -338,24 +338,30 @@ test('地址栏右侧功能区（原生弹出）：缩放契约 + 外开白名�
       /菜单条目为空/,
     );
 
-    // 跳走根因机制探针：包装视图 setVisible——弹窗期间零 false = 页面必然还在
+    // 跳走根因机制探针：包装【所有】视图的 setVisible——原始 bug = useOccluder →
+    // surface:set-occluded → hideAll 藏掉全部网页视图。
+    // 断言语义（2026-12-22 修正）：hideAll 发生时【每个】视图都会收到 false；
+    // 而 show() 对后台兄弟视图的单个 false 是合法行为（web-1 后台隐藏）——
+    // 旧断言"零 false"会把合法兄弟隐藏误判为回归（多视图时序偶发，两轮实测）。
     await app.evaluate(({ BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows().find(x =>
         x.webContents.getURL().includes('shellbench://'),
       );
       const g = globalThis as typeof globalThis & {
-        __setVisible?: boolean[];
+        __visByView?: boolean[][];
         __viewPatched?: boolean;
       };
-      g.__setVisible = [];
-      const view = w?.contentView.children.find(
-        c => (c as { webContents?: unknown }).webContents !== undefined,
-      ) as { setVisible(v: boolean): void } | undefined;
-      g.__viewPatched = view !== undefined;
-      if (view) {
+      g.__visByView = [];
+      g.__viewPatched = false;
+      for (const child of w?.contentView.children ?? []) {
+        const view = child as { webContents?: unknown; setVisible?: (v: boolean) => void };
+        if (view.webContents === undefined || typeof view.setVisible !== 'function') continue;
+        const log: boolean[] = [];
+        g.__visByView.push(log);
+        g.__viewPatched = true;
         const orig = view.setVisible.bind(view);
         view.setVisible = (v: boolean) => {
-          g.__setVisible?.push(v);
+          log.push(v);
           orig(v);
         };
       }
@@ -365,16 +371,16 @@ test('地址栏右侧功能区（原生弹出）：缩放契约 + 外开白名�
     const popup = await findPopupWindow(app); // D23：弹窗真实出现（可交互窗口）
     expect(await window.getByRole('menu').count()).toBe(0); // 渲染端无下拉 DOM（跳走的视觉源）
 
-    // 弹窗打开期间视图零隐藏
-    const vis = await app.evaluate(
-      () =>
-        (globalThis as { __setVisible?: boolean[]; __viewPatched?: boolean }).__setVisible ?? [],
+    // 弹窗打开期间：hideAll 未发生（不存在"所有视图同时被藏"）= 页面必然还在
+    const visByView = await app.evaluate(
+      () => (globalThis as { __visByView?: boolean[][] }).__visByView ?? [],
     );
     const patched = await app.evaluate(
       () => (globalThis as { __viewPatched?: boolean }).__viewPatched ?? false,
     );
-    expect(patched).toBe(true); // 视图存在（防空探针假绿）
-    expect(vis).not.toContain(false);
+    expect(patched).toBe(true); // 至少一个视图（防空探针假绿）
+    const allHidden = visByView.length > 0 && visByView.every(log => log.includes(false));
+    expect(allHidden, `visByView=${JSON.stringify(visByView)}`).toBe(false); // 全藏 = hideAll = 跳走根因
 
     // 弹窗内容 = 六项（有地址；重置缩放 level0 应禁用）
     const rows = await popup.locator('.row').allTextContents();

@@ -95,9 +95,22 @@ export class TabHost {
     const displayTitle = (title: string, url: string): string =>
       title || (isBlank(url) ? '新标签页' : url);
 
+    // 首次 did-navigate = ensureView 的初始载入（空白标签 about:blank / 创建分支的目标地址）。
+    // 空白的初始提交整段跳过（不写 url、不记历史、不 sync——did-stop-loading 会收尾
+    // loading 与标题）。两个目的：① 空白语义保持（url 恒 undefined）② 防"迟到的初始提交"
+    // 竞态（2026-12-22 验收实证：t+88ms 用户导航写入 url → t+108ms 迟到的初始 about:blank
+    // 提交把它清掉 → 地址栏闪回、会话丢 url、恢复失败）。真正的回退到 about:blank（非首次）
+    // 照常处理——D20 修复④的"回退隐藏"语义不变（宽守卫方案曾因 back 时 loading=true 误伤它，
+    // 同日废弃）。
+    let firstNavigate = true;
     contents.on('did-navigate', () => {
-      this.deps.onHistory?.(contents.getURL()); // D20：主框架导航 → 记历史（白名单在 store）
-      patch({ url: displayUrl(contents.getURL()), loading: false });
+      const current = contents.getURL();
+      if (firstNavigate) {
+        firstNavigate = false;
+        if (current === 'about:blank' || current === '') return; // 初始空白：整段跳过
+      }
+      this.deps.onHistory?.(current); // D20：主框架导航 → 记历史（白名单在 store）
+      patch({ url: displayUrl(current), loading: false });
       // 视图让位回程（同族缺口，2026-12-22）：回退到 about:blank 等路径会把 url 清空——
       // 可见性必须跟着注册表状态走（无 url → 隐藏让位给「最近」面板），否则面板被视图盖住
       this.sync(this.deps.registry.snapshot());
