@@ -11,12 +11,13 @@ import { waitForMainWindow } from './helpers.ts';
 
 test('视图让位回程：空白标签导航后视图立即显示（地址回车/面板点击）+ 回退到空白即隐藏', async () => {
   const userData = await mkdtemp(join(tmpdir(), 'shellbench-reveal-'));
-  // /slow 3 秒后才响应：揭示必须发生在提交前（乐观显示），否则慢站点长时间露工作台
+  // /slow 5 秒后才响应：揭示必须发生在提交前（乐观显示），否则慢站点长时间露工作台
+  // （超时 3s < 响应 5s = 证明提交前揭示；余量给忙碌机器，2026-12-22 偶发教训）
   const server = createServer((req, res) => {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     const slow = (req.url ?? '').includes('slow');
     const body = `<html><head><title>${slow ? '慢页' : '快页'}</title></head><body>${slow ? 'slow' : 'fast'}</body></html>`;
-    if (slow) setTimeout(() => res.end(body), 3000);
+    if (slow) setTimeout(() => res.end(body), 5000);
     else res.end(body);
   });
   await new Promise<void>(resolve => server.listen(0, resolve));
@@ -68,13 +69,13 @@ test('视图让位回程：空白标签导航后视图立即显示（地址回�
       )
       .toBeGreaterThan(0);
 
-    // ① 地址栏回车（空白标签 → 慢页）：揭示必须在提交前发生（3s 慢页 vs 1.5s 超时）
+    // ① 地址栏回车（空白标签 → 慢页）：揭示必须在提交前发生（5s 慢页 vs 3s 超时）
     await invokeOn(window, 'tabs:open', {});
     expect(await installSpy()).toBe(true);
     await window.getByLabel('地址栏').fill(`localhost:${port}/slow`);
     await window.getByLabel('地址栏').press('Enter');
     await expect
-      .poll(async () => (await visCalls()).includes(true), { timeout: 1_500 })
+      .poll(async () => (await visCalls()).includes(true), { timeout: 3_000 })
       .toBe(true); // 提交前视图已显示（无 syncHost 修复时此处必失败）
 
     // ② 面板点击（新空白标签 → 快页条目）
@@ -167,7 +168,10 @@ test('history:list 契约：导航后可取到记录', async () => {
 
 test('空白新标签显示历史：导航 → 重启 → 面板可见 → 点击导航', async () => {
   const userData = await mkdtemp(join(tmpdir(), 'shellbench-histpanel-'));
-  const server = createServer((_req, res) => res.end('<html>panel-ok</html>'));
+  const server = createServer((_req, res) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8'); // 无 charset 时 Chromium 按本地默认编码猜标题 → 乱码
+    res.end('<html><head><title>面板页</title></head><body>panel-ok</body></html>');
+  });
   await new Promise<void>(resolve => server.listen(0, resolve));
   const port = (server.address() as AddressInfo).port;
   const expected = `http://localhost:${port}/`;
@@ -185,12 +189,26 @@ test('空白新标签显示历史：导航 → 重启 → 面板可见 → 点�
     await expect
       .poll(
         async () => {
-          const r = (await invokeOn(windowA, 'history:list')) as unknown as { entries: unknown[] };
+          const r = (await invokeOn(windowA, 'history:list')) as unknown as {
+            entries: Array<{ title?: string }>;
+          };
           return r.entries.length;
         },
         { timeout: 15_000 },
       )
       .toBeGreaterThan(0);
+    // 标题是导航后异步补写的（page-title-updated）——等到落定再关窗，否则格式断言拿不到标题
+    await expect
+      .poll(
+        async () => {
+          const r = (await invokeOn(windowA, 'history:list')) as unknown as {
+            entries: Array<{ title?: string }>;
+          };
+          return r.entries[0]?.title ?? '';
+        },
+        { timeout: 15_000 },
+      )
+      .toBe('面板页');
     await appA.close();
 
     // 轮次 B：开空白标签 → 「最近」面板可见（持久化生效）→ 点击条目导航
@@ -198,9 +216,12 @@ test('空白新标签显示历史：导航 → 重启 → 面板可见 → 点�
     const windowB = await waitForMainWindow(appB);
     await windowB.locator('nav[data-testid="rail"]').getByRole('button', { name: '网页' }).click();
     await expect(windowB.getByTestId('recent-panel')).toBeVisible();
-    await expect(windowB.getByText(`localhost:${port}`)).toBeVisible(); // 条目 URL（title 空 → 主文本为去 scheme url）
+    // 条目单行样式（2026-12-22 截图裁定）：`标题 - 去scheme URL`（title 空则仅 URL）
+    const entry = windowB.getByTestId('recent-panel').getByText(`localhost:${port}`);
+    await expect(entry).toBeVisible();
+    await expect(entry).toContainText(' - ');
 
-    await windowB.getByTestId('recent-panel').getByText(`localhost:${port}`).click();
+    await entry.click();
     await expect(windowB.getByLabel('地址栏')).toHaveValue(expected); // 点击 → 导航成功
     await appB.close();
   } finally {
@@ -385,6 +406,40 @@ test('地址栏右侧功能区（原生弹出）：缩放契约 + 外开白名�
     // 弹出期间地址不变（无导航发生）
     await expect(window.getByLabel('地址栏')).toHaveValue(`http://localhost:${port}/second`);
     await invokeOn(window, 'browser:zoom', 'reset'); // 还原
+
+    // ④ 空白标签（无地址）→ ... 菜单除「清除历史记录」外全部禁用
+    //    （原生菜单项不可点击，但 enabled 状态可从主进程菜单实例直读）
+    await window.locator('nav[data-testid="rail"]').getByRole('button', { name: '网页' }).click();
+    await expect(window.getByTestId('recent-panel')).toBeVisible();
+    const popupBefore = await app.evaluate(
+      () => (globalThis as { __popupCount?: number }).__popupCount ?? 0,
+    );
+    await window.getByRole('button', { name: '更多操作' }).click();
+    await expect
+      .poll(
+        async () =>
+          app.evaluate(() => (globalThis as { __popupCount?: number }).__popupCount ?? 0),
+        { timeout: 10_000 },
+      )
+      .toBeGreaterThan(popupBefore);
+    const menuItems = await app.evaluate(() => {
+      const g = globalThis as {
+        __lastMenu?: {
+          items: Array<{ label?: string; enabled?: boolean; type?: string }>;
+        } | null;
+      };
+      return (g.__lastMenu?.items ?? [])
+        .filter(i => i.type !== 'separator' && typeof i.label === 'string')
+        .map(i => ({ label: i.label, enabled: i.enabled }));
+    });
+    expect(menuItems).toEqual([
+      { label: '放大', enabled: false },
+      { label: '缩小', enabled: false },
+      { label: '重置缩放', enabled: false },
+      { label: '复制链接', enabled: false },
+      { label: '在浏览器中打开', enabled: false },
+      { label: '清除历史记录', enabled: true }, // 唯一可点
+    ]);
 
     await app.close();
   } finally {

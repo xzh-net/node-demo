@@ -22,11 +22,23 @@ describe('buildMoreItems（... 菜单六项，用户截图裁定）', () => {
     expect(zoomed.find(i => 'id' in i && i.id === 'zoom-reset')?.enabled).toBe(true);
   });
 
-  it('无地址（空白标签）：复制链接/在浏览器中打开禁用，缩放与清除可用', () => {
+  it('无地址（空白标签）：除清除历史记录外全部禁用（2026-12-22 用户裁定）', () => {
     const items = buildMoreItems({ hasUrl: false, level: 0 });
+    expect(items.find(i => 'id' in i && i.id === 'zoom-in')?.enabled).toBe(false);
+    expect(items.find(i => 'id' in i && i.id === 'zoom-out')?.enabled).toBe(false);
+    expect(items.find(i => 'id' in i && i.id === 'zoom-reset')?.enabled).toBe(false);
     expect(items.find(i => 'id' in i && i.id === 'copy')?.enabled).toBe(false);
     expect(items.find(i => 'id' in i && i.id === 'external')?.enabled).toBe(false);
+    expect(items.find(i => 'id' in i && i.id === 'clear')?.enabled).toBe(true); // 唯一可点
+  });
+
+  it('有地址：缩放/复制/打开可用（重置仍受 level=0 灰态），清除恒可用', () => {
+    const items = buildMoreItems({ hasUrl: true, level: 0 });
     expect(items.find(i => 'id' in i && i.id === 'zoom-in')?.enabled).toBe(true);
+    expect(items.find(i => 'id' in i && i.id === 'zoom-out')?.enabled).toBe(true);
+    expect(items.find(i => 'id' in i && i.id === 'zoom-reset')?.enabled).toBe(false);
+    expect(items.find(i => 'id' in i && i.id === 'copy')?.enabled).toBe(true);
+    expect(items.find(i => 'id' in i && i.id === 'external')?.enabled).toBe(true);
     expect(items.find(i => 'id' in i && i.id === 'clear')?.enabled).toBe(true);
   });
 });

@@ -20,12 +20,15 @@ export const PICK_TOGGLE_SCRIPT = `
   var css = [
     '#' + HL_ID + '{position:fixed;z-index:2147483646;pointer-events:none;background:rgba(37,99,235,.12);outline:2px solid #2563eb;outline-offset:-1px;border-radius:2px;}',
     '#' + LABEL_ID + '{position:fixed;z-index:2147483646;pointer-events:none;background:#1e293b;color:#fff;font:11px/1.4 ui-monospace,Consolas,monospace;padding:2px 6px;border-radius:4px;white-space:nowrap;}',
-    '#' + BOX_ID + '{position:fixed;z-index:2147483647;width:260px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;box-shadow:0 8px 24px rgba(15,23,42,.18);padding:10px;font:13px/1.5 system-ui,sans-serif;color:#0f172a;}',
-    '#' + BOX_ID + ' .sb-cap{font-size:11px;color:#64748b;margin-bottom:6px;}',
-    '#' + BOX_ID + ' textarea{width:100%;box-sizing:border-box;height:64px;resize:vertical;border:1px solid #e2e8f0;border-radius:6px;padding:6px 8px;font:13px/1.5 system-ui,sans-serif;color:#0f172a;outline:none;}',
-    '#' + BOX_ID + ' .sb-row{display:flex;justify-content:flex-end;gap:8px;margin-top:8px;}',
-    '#' + BOX_ID + ' button{border:1px solid #e2e8f0;background:#fff;border-radius:6px;padding:4px 12px;font:12px system-ui,sans-serif;cursor:pointer;color:#334155;}',
-    '#' + BOX_ID + ' button.primary{background:#2563eb;border-color:#2563eb;color:#fff;}'
+    '#' + BOX_ID + '{position:fixed;z-index:2147483647;width:280px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;box-shadow:0 10px 28px rgba(15,23,42,.2);font:13px/1.5 system-ui,sans-serif;color:#0f172a;}',
+    '#' + BOX_ID + ' .sb-head{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #eef2f7;border-left:3px solid #d97706;border-radius:10px 0 0 0;}',
+    '#' + BOX_ID + ' .sb-sel{font:12px/1.4 ui-monospace,Consolas,monospace;color:#334155;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+    '#' + BOX_ID + ' .sb-body{padding:10px;}',
+    '#' + BOX_ID + ' .sb-input{width:100%;box-sizing:border-box;height:30px;border:1px solid #cbd5e1;border-radius:6px;padding:4px 8px;font:13px system-ui,sans-serif;color:#0f172a;outline:none;}',
+    '#' + BOX_ID + ' .sb-input:focus{border-color:#2563eb;}',
+    '#' + BOX_ID + ' .sb-row{display:flex;justify-content:flex-end;padding:0 10px 10px;}',
+    '#' + BOX_ID + ' .sb-ok{width:30px;height:26px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;font:14px system-ui,sans-serif;cursor:pointer;color:#334155;}',
+    '#' + BOX_ID + ' .sb-ok:hover{background:#f8fafc;}'
   ].join('');
 
   var style = document.getElementById(STYLE_ID);
@@ -79,37 +82,62 @@ export const PICK_TOGGLE_SCRIPT = `
     openBox(x, y, el);
   }
 
+  function selectorOf(el) {
+    if (el.id) return '#' + el.id;
+    var cls = typeof el.className === 'string' ? el.className.trim().split(/\\s+/)[0] : '';
+    var tag = el.tagName.toLowerCase();
+    return cls ? tag + '.' + cls : tag;
+  }
+
   function openBox(x, y, el) {
     var old = document.getElementById(BOX_ID);
     if (old) old.remove();
     var box = document.createElement('div');
     box.id = BOX_ID;
-    var cap = document.createElement('div');
-    cap.className = 'sb-cap';
-    cap.textContent = '为 ' + el.tagName.toLowerCase() + ' 添加评论';
-    var ta = document.createElement('textarea');
-    ta.placeholder = '输入评论…';
+    var head = document.createElement('div');
+    head.className = 'sb-head';
+    var sel = document.createElement('span');
+    sel.className = 'sb-sel';
+    sel.textContent = selectorOf(el); // 头部 = 元素选择器（截图样式：#id 优先，monospace）
+    head.appendChild(sel);
+    var body = document.createElement('div');
+    body.className = 'sb-body';
+    var input = document.createElement('input');
+    input.className = 'sb-input';
+    input.type = 'text';
+    input.placeholder = '输入评论…';
+    body.appendChild(input);
     var row = document.createElement('div');
     row.className = 'sb-row';
-    var cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.textContent = '取消';
     var ok = document.createElement('button');
     ok.type = 'button';
-    ok.className = 'primary';
-    ok.textContent = '确定';
-    ok.title = '占位，待业务接入';
-    cancel.addEventListener('click', function () { off(); });
+    ok.className = 'sb-ok';
+    ok.textContent = '✓';
+    ok.title = '占位，待业务接入'; // 评论功能不做（用户裁定）：✓ 仅关闭
     ok.addEventListener('click', function () { off(); });
-    row.appendChild(cancel);
     row.appendChild(ok);
-    box.appendChild(cap);
-    box.appendChild(ta);
+    box.appendChild(head);
+    box.appendChild(body);
     box.appendChild(row);
     document.documentElement.appendChild(box);
-    box.style.left = Math.max(8, Math.min(x + 12, window.innerWidth - 268)) + 'px';
-    box.style.top = Math.max(8, Math.min(y + 12, window.innerHeight - 140)) + 'px';
-    ta.focus();
+    // 右/下缘防遮挡（2026-12-22 用户裁定）：先挂载测实测尺寸，再翻转/钳制——
+    // 不写死宽高魔数（内容或缩放变化都不会裁切）
+    box.style.left = '0px';
+    box.style.top = '0px';
+    var w = box.offsetWidth;
+    var h = box.offsetHeight;
+    var left = x + 12;
+    var top = y + 12;
+    if (left + w > window.innerWidth - 8) left = x - 12 - w; // 右缘：翻到点左侧
+    if (left < 8) left = 8;
+    if (top + h > window.innerHeight - 8) top = y - 12 - h; // 下缘：翻到点上方
+    if (top < 8) top = 8;
+    box.style.left = left + 'px';
+    box.style.top = top + 'px';
+    input.focus();
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') off(); // Enter = ✓（占位即关）
+    });
   }
 
   function onKey(e) {

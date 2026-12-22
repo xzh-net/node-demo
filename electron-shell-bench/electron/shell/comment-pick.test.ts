@@ -24,10 +24,18 @@ describe('PICK_TOGGLE_SCRIPT（元素选择 + 评论框注入脚本）', () => {
     expect(PICK_TOGGLE_SCRIPT).toContain('document.body'); // 根元素排除
   });
 
-  it('评论框：textarea + 确定/取消；确定为占位（约定 title，不接功能）', () => {
-    expect(PICK_TOGGLE_SCRIPT).toContain('textarea');
-    expect(PICK_TOGGLE_SCRIPT).toContain('确定');
-    expect(PICK_TOGGLE_SCRIPT).toContain('占位，待业务接入');
+  it('评论框（2026-12-22 截图样式）：选择器头部 + 输入框 + ✓ 占位确认', () => {
+    expect(PICK_TOGGLE_SCRIPT).toContain('sb-sel'); // 选择器头部（monospace）
+    expect(PICK_TOGGLE_SCRIPT).toContain('#'); // 选择器构造（#id 优先）
+    expect(PICK_TOGGLE_SCRIPT).toContain('input'); // 单行输入（截图样式，非 textarea）
+    expect(PICK_TOGGLE_SCRIPT).toContain('占位，待业务接入'); // ✓ 按钮占位约定
+    expect(PICK_TOGGLE_SCRIPT).not.toContain('确定'); // 截图无文字确定/取消按钮
+  });
+
+  it('右缘防遮挡：挂载后按实测尺寸翻转/钳制（不写死宽高魔数）', () => {
+    expect(PICK_TOGGLE_SCRIPT).toContain('offsetWidth');
+    expect(PICK_TOGGLE_SCRIPT).toContain('offsetHeight');
+    expect(PICK_TOGGLE_SCRIPT).toContain('innerWidth'); // 右/下越界判定
   });
 
   it('Esc 与关闭路径都走完整清理（监听器/浮层/样式/状态全不留）', () => {

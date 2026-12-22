@@ -16,13 +16,14 @@ export interface MenuItemSpec {
   separator?: boolean;
 }
 
-/** ... 菜单六项（用户截图顺序与分组）：缩放组 / 打开组 / 清除组。enabled 恒为显式布尔。 */
+/** ... 菜单六项（用户截图顺序与分组）：缩放组 / 打开组 / 清除组。enabled 恒为显式布尔。
+ *  无地址（空白标签）时除「清除历史记录」外全部禁用（2026-12-22 用户裁定）。 */
 export function buildMoreItems(state: { hasUrl: boolean; level: number }): MenuItemSpec[] {
   const { hasUrl, level } = state;
   return [
-    { id: 'zoom-in', label: '放大', enabled: true },
-    { id: 'zoom-out', label: '缩小', enabled: true },
-    { id: 'zoom-reset', label: '重置缩放', enabled: level !== 0 },
+    { id: 'zoom-in', label: '放大', enabled: hasUrl },
+    { id: 'zoom-out', label: '缩小', enabled: hasUrl },
+    { id: 'zoom-reset', label: '重置缩放', enabled: hasUrl && level !== 0 },
     { id: 'copy', label: '复制链接', enabled: hasUrl, separator: true },
     { id: 'external', label: '在浏览器中打开', enabled: hasUrl },
     { id: 'clear', label: '清除历史记录', enabled: true, separator: true },

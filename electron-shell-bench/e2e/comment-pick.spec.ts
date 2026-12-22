@@ -12,6 +12,7 @@ import { waitForMainWindow } from './helpers.ts';
 
 const PAGE = `<html><head><title>目标页</title></head><body>
 <h1 id="t" style="position:fixed;left:120px;top:140px;width:240px;height:64px;margin:0">目标元素</h1>
+<div id="edge" style="position:fixed;right:0;top:60px;width:90px;height:70px;background:#f59e0b"></div>
 </body></html>`;
 
 test('元素选择：按钮/提示 → 注入 → 悬停高亮 → 点选弹评论框（占位）→ 快捷键与 Esc 清理', async () => {
@@ -78,23 +79,23 @@ test('元素选择：按钮/提示 → 注入 → 悬停高亮 → 点选弹评�
     expect(hover.hl).toBe('block');
     expect(hover.label).toContain('h1');
 
-    // ④ 点选（合成 click，同原子模式）→ 截获点击、退出选择态、弹评论框
+    // ④ 点选（合成 click，同原子模式）→ 评论框（2026-12-22 截图样式）
     await viewEval(
       `(() => { const r = document.getElementById('t').getBoundingClientRect();
          window.dispatchEvent(new MouseEvent('click', { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true })); })()`,
     );
-    const box = await viewEval<{ cap: string; buttons: string[]; title: string }>(
+    const box = await viewEval<{ sel: string; hasInput: boolean; okTitle: string; buttons: number }>(
       `(() => { const b = document.getElementById('sb-pick-box');
-         if (!b) return { cap: 'missing', buttons: [], title: '' };
-         return {
-           cap: b.querySelector('.sb-cap').textContent,
-           buttons: Array.from(b.querySelectorAll('button')).map(x => x.textContent),
-           title: b.querySelector('button.primary').title,
-         }; })()`,
+         if (!b) return { sel: 'missing', hasInput: false, okTitle: '', buttons: 0 };
+         const sel = b.querySelector('.sb-sel');
+         const ok = b.querySelector('.sb-ok');
+         return { sel: sel ? sel.textContent : '', hasInput: !!b.querySelector('input'),
+           okTitle: ok ? ok.title : '', buttons: b.querySelectorAll('button').length }; })()`,
     );
-    expect(box.cap).toContain('h1');
-    expect(box.buttons).toEqual(['取消', '确定']);
-    expect(box.title).toBe('占位，待业务接入'); // 评论功能不做（用户裁定）
+    expect(box.sel).toBe('#t'); // 头部 = 元素选择器（#id 优先，monospace 展示）
+    expect(box.hasInput).toBe(true); // 单行输入（截图样式）
+    expect(box.okTitle).toBe('占位，待业务接入'); // ✓ 占位（评论功能不做）
+    expect(box.buttons).toBe(1); // 仅 ✓（截图无取消/文字确定按钮）
     // 选择浮层已隐去（评论框阶段不再高亮）
     expect(
       await viewEval<string>(
@@ -105,22 +106,39 @@ test('元素选择：按钮/提示 → 注入 → 悬停高亮 → 点选弹评�
     // ⑤ 评论框输入是本地状态（uncontrolled，值保留在 DOM）
     expect(
       await viewEval<string>(
-        `(() => { const ta = document.querySelector('#sb-pick-box textarea');
-           const set = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
-           set.call(ta, '一条备注');
-           ta.dispatchEvent(new Event('input', { bubbles: true }));
-           return ta.value; })()`,
+        `(() => { const inp = document.querySelector('#sb-pick-box input');
+           if (!inp) return 'no-input';
+           const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+           set.call(inp, '999');
+           inp.dispatchEvent(new Event('input', { bubbles: true }));
+           return inp.value; })()`,
       ),
-    ).toBe('一条备注');
+    ).toBe('999');
 
-    // ⑥ 确定（占位）→ 关闭并全清理
-    await viewEval(`document.querySelector('#sb-pick-box button.primary').click()`);
+    // ⑥ ✓（占位）→ 关闭并全清理
+    await viewEval(`(() => { const ok = document.querySelector('#sb-pick-box .sb-ok'); if (ok) ok.click(); })()`);
     await expect.poll(() => viewEval<boolean>('!!window.__sbPick')).toBe(false);
     expect(
       await viewEval<boolean>(
         `!document.getElementById('sb-pick-box') && !document.getElementById('sb-pick-style')`,
       ),
     ).toBe(true);
+
+    // ⑥b 右缘防遮挡（截图裁定）：右缘元素点选 → 弹框必须完整落在视口内
+    await invokeOn(window, 'comment:toggle-pick');
+    await expect.poll(() => viewEval<boolean>('!!window.__sbPick')).toBe(true);
+    const edgeBox = await viewEval<{ ok: boolean; rect: string }>(
+      `(() => { const e = document.getElementById('edge'); const r = e.getBoundingClientRect();
+         window.dispatchEvent(new MouseEvent('click', { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true }));
+         const b = document.getElementById('sb-pick-box');
+         if (!b) return { ok: false, rect: 'missing' };
+         const br = b.getBoundingClientRect();
+         const inside = br.left >= 0 && br.top >= 0 && br.right <= window.innerWidth && br.bottom <= window.innerHeight;
+         return { ok: inside, rect: JSON.stringify({ l: Math.round(br.left), r: Math.round(br.right), iw: window.innerWidth }) }; })()`,
+    );
+    expect(edgeBox.ok).toBe(true); // 不被右/下缘裁切（实测尺寸翻转/钳制）
+    await viewEval(`(() => { const ok = document.querySelector('#sb-pick-box .sb-ok'); if (ok) ok.click(); })()`);
+    await expect.poll(() => viewEval<boolean>('!!window.__sbPick')).toBe(false);
 
     // ⑦ Ctrl+Shift+C（sendInputEvent → before-input-event 同管道）→ 再次进入选择态
     await app.evaluate(({ BrowserWindow }) => {
