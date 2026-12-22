@@ -221,6 +221,18 @@ test('空白新标签显示历史：导航 → 重启 → 面板可见 → 点�
     await expect(entry).toBeVisible();
     await expect(entry).toContainText(' - ');
 
+    // 列表块水平居中（2026-12-22 追加裁定）：面板中心 ≈ 内容区（左竖栏以右）中心
+    const geo = await windowB.evaluate(() => {
+      const p = document.querySelector('[data-testid="recent-panel"]');
+      const r = p?.getBoundingClientRect();
+      const rail = 60; // 左竖栏宽（RAIL_WIDTH）
+      return {
+        panelCenter: r ? r.left + r.width / 2 : -1,
+        contentCenter: (rail + window.innerWidth) / 2,
+      };
+    });
+    expect(Math.abs(geo.panelCenter - geo.contentCenter)).toBeLessThan(24);
+
     await entry.click();
     await expect(windowB.getByLabel('地址栏')).toHaveValue(expected); // 点击 → 导航成功
     await appB.close();
@@ -345,9 +357,18 @@ test('地址栏右侧功能区（原生弹出）：缩放契约 + 外开白名�
       } as typeof Menu.prototype.popup;
     });
 
+    await window.getByRole('button', { name: '更多操作' }).click();
+    await expect
+      .poll(async () => app.evaluate(() => (globalThis as { __popupCount?: number }).__popupCount ?? 0), {
+        timeout: 10_000,
+      })
+      .toBeGreaterThan(0); // 弹出真实发起
+    expect(await window.getByRole('menu').count()).toBe(0); // 渲染端无下拉 DOM（跳走的视觉源）
+
     // 跳走根因的机制断言：包装视图实例 setVisible——原始 bug = useOccluder →
     // surface:set-occluded → hideAll → view.setVisible(false) 藏掉网页视图。
-    // 原生弹出期间若零 false 调用，页面必然还在（主进程真值，不依赖截图/前台）。
+    // **在弹出已开后才装探针**：只监控"菜单打开期间"（过渡窗的无关 false 会误伤，
+    // 2026-12-22 偶发实测），原生弹出期间零 false 调用 = 页面必然还在。
     await app.evaluate(({ BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows().find(x =>
         x.webContents.getURL().includes('shellbench://'),
@@ -370,13 +391,6 @@ test('地址栏右侧功能区（原生弹出）：缩放契约 + 外开白名�
       }
     });
 
-    await window.getByRole('button', { name: '更多操作' }).click();
-    await expect
-      .poll(async () => app.evaluate(() => (globalThis as { __popupCount?: number }).__popupCount ?? 0), {
-        timeout: 10_000,
-      })
-      .toBeGreaterThan(0); // 弹出真实发起
-    expect(await window.getByRole('menu').count()).toBe(0); // 渲染端无下拉 DOM（跳走的视觉源）
     // 根因机制断言：菜单打开期间视图零隐藏（setVisible(false) 从未发生 = 页面必然还在）
     const vis = await app.evaluate(
       () =>

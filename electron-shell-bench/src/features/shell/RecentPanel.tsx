@@ -28,7 +28,7 @@ export function RecentPanel() {
   }, []);
 
   return (
-    <div className="max-w-3xl px-6 py-8" data-testid="recent-panel">
+    <div className="mx-auto max-w-3xl px-6 py-8" data-testid="recent-panel">
       <h2 className="mb-3 text-xs font-medium text-slate-400 dark:text-slate-500">最近</h2>
       {entries === null ? null : entries.length === 0 ? (
         <p className="text-sm text-slate-400 dark:text-slate-500">暂无浏览记录</p>
