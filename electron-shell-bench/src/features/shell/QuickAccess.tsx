@@ -7,7 +7,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { Command, History, House, Moon, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { Command, History, House, Moon, SlidersHorizontal } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useSettingsStore } from '../settings/store.ts';
 import { reportIpcError } from './errors.ts';
@@ -20,8 +20,6 @@ interface QuickCommand {
   label: string;
   hint: string;
   icon: LucideIcon;
-  /** 缺省恒可用；返回 false 时不出现在列表（如无可关标签） */
-  enabled?(): boolean;
   run(): void;
 }
 
@@ -40,7 +38,7 @@ const COMMANDS: readonly QuickCommand[] = [
     icon: SlidersHorizontal,
     run: () => gotoRoute('#/settings'),
   },
-  { id: 'new-tab', group: 'open', label: '新建标签', hint: '打开新标签页', icon: Plus, run: () => { void useShellStore.getState().openTab().catch(reportIpcError); } },
+  // D24（用户标注裁定）：移除「新建标签」（Ctrl+T/竖栏等其它入口保留）
   {
     id: 'history',
     group: 'open',
@@ -64,21 +62,7 @@ const COMMANDS: readonly QuickCommand[] = [
       });
     },
   },
-  {
-    id: 'close-tab',
-    group: 'action',
-    label: '关闭当前标签',
-    hint: '仅 web 标签可关',
-    icon: X,
-    enabled: () => {
-      const state = useShellStore.getState();
-      return state.tabs.some(tab => tab.id === state.activeId && tab.closeable);
-    },
-    run: () => {
-      const state = useShellStore.getState();
-      if (state.activeId) void state.closeTab(state.activeId);
-    },
-  },
+  // D24：移除「关闭当前标签」（标签栏 × 关闭保留）
 ];
 
 const GROUP_LABEL: Record<QuickCommand['group'], string> = { open: '打开', action: '操作' };
@@ -107,7 +91,7 @@ export function QuickAccess({ onClose }: { onClose(): void }) {
 
   const items = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return COMMANDS.filter(command => command.enabled?.() ?? true).filter(
+    return COMMANDS.filter(
       command =>
         !q || command.label.toLowerCase().includes(q) || command.hint.toLowerCase().includes(q),
     );

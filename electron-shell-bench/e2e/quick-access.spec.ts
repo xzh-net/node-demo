@@ -28,18 +28,20 @@ test('快速访问：打开聚焦、过滤、键盘执行、Esc/遮罩关闭、�
     const input = dialog.getByRole('combobox');
     await expect(input).toBeFocused();
     await expect(dialog.getByRole('option', { name: /打开设置/ })).toBeVisible();
-    await expect(dialog.getByRole('option', { name: /新建标签/ })).toBeVisible();
+    await expect(dialog.getByRole('option', { name: /打开历史/ })).toBeVisible();
     await expect(dialog.getByText('外观 / 窗口 / 更新…')).toBeVisible(); // 右侧提示常显
+    // D24（用户标注截图裁定）：移除「新建标签」「关闭当前标签」两条命令
+    await expect(dialog.getByRole('option', { name: /新建标签/ })).toHaveCount(0);
+    await expect(dialog.getByRole('option', { name: /关闭当前标签/ })).toHaveCount(0);
 
-    // 过滤：输入"主题"只剩切换主题，清空恢复
+    // 过滤：输入"主题"只剩切换主题；"新建"搜不到（移除项过滤层也锁死），清空恢复
     await input.fill('主题');
     await expect(dialog.getByRole('option', { name: /切换主题/ })).toBeVisible();
-    await expect(dialog.getByRole('option', { name: /新建标签/ })).toHaveCount(0);
-    await input.fill('zzz-无匹配');
+    await input.fill('新建');
     await expect(dialog.getByText('无匹配命令')).toBeVisible();
     await input.fill('');
 
-    // 键盘流：↓↓ 到「新建标签」（第3项）→ Enter 执行并关闭 → 标签数 2→3
+    // 键盘流：↓↓ 到「打开历史」（移除后第3项）→ Enter 执行并关闭 → 标签数 2→3
     await input.press('ArrowDown');
     await input.press('ArrowDown');
     await input.press('Enter');

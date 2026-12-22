@@ -1,5 +1,5 @@
 // IPC 拒绝的统一用户反馈（壳级约定）：剥 "Error:" 前缀后弹窗 + 控制台留痕。
-// 覆盖：Ctrl+T / 竖栏网页 / 快捷访问新建标签 / TabBar 操作——上限、权限等拒绝都走这里。
+// 覆盖：Ctrl+T / 竖栏网页 / TabBar 操作——上限、权限等拒绝都走这里。
 
 import { describe, expect, it, vi } from 'vitest';
 import { reportIpcError } from './errors.ts';
