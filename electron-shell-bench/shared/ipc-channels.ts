@@ -7,7 +7,7 @@ export const CHANNELS = {
   app: ['app:info', 'app:toggle-devtools', 'app:devtools-state', 'app:open-user-data'],
   settings: ['settings:get', 'settings:update', 'settings:reset'],
   window: ['window:minimize', 'window:maximize', 'window:close', 'window:is-maximized'],
-  menu: ['menu:list', 'menu:popup'],
+  menu: ['menu:list', 'menu:popup', 'menu:popup-items'],
   tabs: ['tabs:get', 'tabs:open', 'tabs:close', 'tabs:activate'],
   surface: ['surface:set-occluded'],
   browser: ['browser:navigate', 'browser:back', 'browser:forward', 'browser:reload', 'browser:zoom', 'browser:open-external'],

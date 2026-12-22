@@ -53,6 +53,16 @@ export interface IpcMap {
   // 自绘标题栏菜单：list 返回顶层菜单标签（渲染端零硬编码），popup 在指定坐标弹原生子菜单
   'menu:list': { args: []; result: { items: Array<{ index: number; label: string }> } };
   'menu:popup': { args: [request: { index: number; x: number; y: number }]; result: { ok: true } };
+  /** D20 修复（2026-12-21）：任意条目集的原生弹出（页面零遮挡），返回选中项 id 或 null（取消）。
+   *  条目结构与 src/features/shell/navbar-menu.ts 的 MenuItemSpec 结构兼容（shared 不反向依赖 src，按形约定） */
+  'menu:popup-items': {
+    args: [
+      request: {
+        items: Array<{ id?: string; label?: string; enabled?: boolean; separator?: boolean }>;
+      },
+    ];
+    result: { chosen: string | null };
+  };
 
   'tabs:get': { args: []; result: TabsSnapshot };
   'tabs:open': {

@@ -139,7 +139,7 @@ test('空白面板空态 + 快捷访问「打开历史」命令', async () => {
   }
 });
 
-test('地址栏右侧功能区：历史下拉 + ... 六项菜单（用户截图裁定）', async () => {
+test('地址栏右侧功能区（原生弹出）：缩放契约 + 外开白名单 + 清除历史 + 不跳走回归', async () => {
   const userData = await mkdtemp(join(tmpdir(), 'shellbench-toolbar-'));
   const server = createServer((_req, res) => res.end('<html><title>工具页</title>tb</html>'));
   await new Promise<void>(resolve => server.listen(0, resolve));
@@ -153,15 +153,6 @@ test('地址栏右侧功能区：历史下拉 + ... 六项菜单（用户截图�
     });
     const window = await waitForMainWindow(app);
 
-    // 打桩剪贴板（环境隔离铁律：本机系统剪贴板曾卡死，禁真实断言）
-    await window.evaluate(() => {
-      const w = window as unknown as { __copied?: string };
-      w.__copied = undefined;
-      navigator.clipboard.writeText = async (text: string) => {
-        w.__copied = text;
-      };
-    });
-
     // 产生历史 + 当前标签有 url
     await invokeOn(window, 'browser:navigate', { url: `localhost:${port}` });
     await expect
@@ -174,59 +165,81 @@ test('地址栏右侧功能区：历史下拉 + ... 六项菜单（用户截图�
       )
       .toBeGreaterThan(0);
 
-    // ① 历史按钮：下拉含条目（文本=title||url，与 maru historyLabel 同语义，断言取首项与文本无关）→ 点击导航
-    await window.getByRole('button', { name: '浏览历史' }).click();
-    await expect(window.getByRole('menu').getByRole('menuitem').first()).toBeVisible();
-    await window.getByRole('menu').getByRole('menuitem').first().click();
-    await expect(window.getByLabel('地址栏')).toHaveValue(expected);
+    // ① 渲染端无下拉 DOM（2026-12-21"页面跳走"回归源已移除：菜单全走原生 popup）
+    expect(await window.getByRole('menu').count()).toBe(0);
 
-    // ② ... 菜单 = 用户截图六项（分组与截图一致）；被移除的旧项必须不出现
-    await window.getByRole('button', { name: '更多操作' }).click();
-    const menu = window.getByRole('menu');
-    for (const item of ['放大', '缩小', '重置缩放', '复制链接', '在浏览器中打开', '清除历史记录']) {
-      await expect(menu.getByText(item, { exact: true })).toBeVisible();
-    }
-    for (const gone of ['重新加载', '强制刷新', '复制标签页', '打开开发者工具', '设置', '最近']) {
-      await expect(menu.getByText(gone, { exact: true })).toHaveCount(0);
-    }
-    // 重置缩放：初始 level=0 → 禁用（截图灰态）
-    await expect(menu.getByText('重置缩放', { exact: true })).toBeDisabled();
-
-    // 网页缩放：放大 → level=1（每视图独立）；菜单保持打开、重置态实时变可用 → 重置回 0
-    await menu.getByText('放大', { exact: true }).click();
-    let zoom = (await invokeOn(window, 'browser:zoom', 'get')) as unknown as { level: number };
+    // 网页缩放契约（菜单动作的底层；菜单内容/分发由 navbar-menu 单测锁定——原生项无法自动化点击）
+    let zoom = (await invokeOn(window, 'browser:zoom', 'in')) as unknown as { level: number };
     expect(zoom.level).toBe(1);
-    await expect(menu.getByText('重置缩放', { exact: true })).toBeEnabled();
-    await menu.getByText('重置缩放', { exact: true }).click();
+    zoom = (await invokeOn(window, 'browser:zoom', 'in')) as unknown as { level: number };
+    expect(zoom.level).toBe(2);
+    zoom = (await invokeOn(window, 'browser:zoom', 'out')) as unknown as { level: number };
+    expect(zoom.level).toBe(1);
+    zoom = (await invokeOn(window, 'browser:zoom', 'reset')) as unknown as { level: number };
+    expect(zoom.level).toBe(0);
     zoom = (await invokeOn(window, 'browser:zoom', 'get')) as unknown as { level: number };
     expect(zoom.level).toBe(0);
-
-    // 复制链接（打桩）→ 收到当前 url
-    await menu.getByText('复制链接', { exact: true }).click();
-    expect(await window.evaluate(() => (window as unknown as { __copied?: string }).__copied)).toBe(
-      expected,
-    );
 
     // 在浏览器中打开：非法地址被白名单拒绝（不真拉起系统浏览器——副作用隔离）
     await expect(
       invokeOn(window, 'browser:open-external', { url: 'javascript:alert(1)' }),
     ).rejects.toThrow(/地址无效/);
 
-    // ③ 空白标签：复制类禁用 + 清除历史 → 列表空 + 面板经 history:changed 实时刷新
+    // ② 空白标签：清除历史 → 列表空 + 面板经 history:changed 实时刷新
     await window.locator('nav[data-testid="rail"]').getByRole('button', { name: '网页' }).click();
     await expect(window.getByTestId('recent-panel')).toBeVisible();
     await expect(window.getByText(`localhost:${port}`)).toBeVisible(); // 面板仍含历史
-    await window.getByRole('button', { name: '更多操作' }).click();
-    await expect(window.getByRole('menu').getByText('复制链接', { exact: true })).toBeDisabled();
-    await expect(
-      window.getByRole('menu').getByText('在浏览器中打开', { exact: true }),
-    ).toBeDisabled();
-    await window.getByRole('menu').getByText('清除历史记录', { exact: true }).click();
+    await invokeOn(window, 'history:clear');
     await expect(window.getByText('暂无浏览记录')).toBeVisible(); // 面板实时刷新
     const cleared = (await invokeOn(window, 'history:list')) as unknown as { entries: unknown[] };
     expect(cleared.entries).toHaveLength(0);
 
-    await app.close();
+    // ③ 回归（2026-12-21 "点击按钮页面跳走了"）：点击历史按钮 → 原生弹出链路走通，
+    //    且遮挡调用 surface:set-occluded 永不发生（根因=渲染端下拉触发 useOccluder →
+    //    hideAll 藏掉网页视图；原生弹出零遮挡）。spy 包一层 invoke；contextBridge
+    //    若冻结则跳过 spy 断言（保留 URL/无下拉 DOM 断言），不制造假失败。
+    await invokeOn(window, 'browser:navigate', { url: `localhost:${port}` }); // 回到有页状态
+    await expect.poll(() => window.getByLabel('地址栏').inputValue()).toBe(expected);
+
+    const spyReady = await window.evaluate(() => {
+      const w = window as unknown as {
+        shellbench: { invoke: (ch: string, ...args: unknown[]) => Promise<unknown> };
+        __spy?: string[];
+      };
+      const orig = w.shellbench.invoke;
+      const log: string[] = [];
+      try {
+        w.shellbench.invoke = (ch: string, ...args: unknown[]) => {
+          log.push(ch);
+          return orig.call(w.shellbench, ch, ...args);
+        };
+      } catch {
+        return false;
+      }
+      if (w.shellbench.invoke === orig) return false; // 非可写（contextBridge 冻结）→ 跳过
+      w.__spy = log;
+      return true;
+    });
+    if (spyReady) {
+      await window.getByRole('button', { name: '浏览历史' }).click();
+      await expect
+        .poll(
+          () =>
+            window.evaluate(
+              () => (window as unknown as { __spy?: string[] }).__spy?.includes('menu:popup-items') ?? false,
+            ),
+          { timeout: 10_000 },
+        )
+        .toBe(true); // 弹出链路已发起
+      const spyLog = await window.evaluate(
+        () => (window as unknown as { __spy?: string[] }).__spy ?? [],
+      );
+      expect(spyLog).not.toContain('surface:set-occluded'); // 遮挡机制未触发 = 视图未被藏
+    }
+    // 弹出期间渲染端仍无下拉 DOM（跳走的视觉源）
+    expect(await window.getByRole('menu').count()).toBe(0);
+
+    await app.close(); // 原生弹出随应用退出
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()));
   }
