@@ -228,6 +228,31 @@ test('地址栏右侧功能区（原生弹出）：缩放契约 + 外开白名�
       } as typeof Menu.prototype.popup;
     });
 
+    // 跳走根因的机制断言：包装视图实例 setVisible——原始 bug = useOccluder →
+    // surface:set-occluded → hideAll → view.setVisible(false) 藏掉网页视图。
+    // 原生弹出期间若零 false 调用，页面必然还在（主进程真值，不依赖截图/前台）。
+    await app.evaluate(({ BrowserWindow }) => {
+      const w = BrowserWindow.getAllWindows().find(x =>
+        x.webContents.getURL().includes('shellbench://'),
+      );
+      const g = globalThis as typeof globalThis & {
+        __setVisible?: boolean[];
+        __viewPatched?: boolean;
+      };
+      g.__setVisible = [];
+      const view = w?.contentView.children.find(
+        c => (c as { webContents?: unknown }).webContents !== undefined,
+      ) as { setVisible(v: boolean): void } | undefined;
+      g.__viewPatched = view !== undefined;
+      if (view) {
+        const orig = view.setVisible.bind(view);
+        view.setVisible = (v: boolean) => {
+          g.__setVisible?.push(v);
+          orig(v);
+        };
+      }
+    });
+
     await window.getByRole('button', { name: '浏览历史' }).click();
     await expect
       .poll(async () => app.evaluate(() => (globalThis as { __popupCount?: number }).__popupCount ?? 0), {
@@ -235,6 +260,16 @@ test('地址栏右侧功能区（原生弹出）：缩放契约 + 外开白名�
       })
       .toBeGreaterThan(0); // 弹出真实发起
     expect(await window.getByRole('menu').count()).toBe(0); // 渲染端无下拉 DOM（跳走的视觉源）
+    // 根因机制断言：菜单打开期间视图零隐藏（setVisible(false) 从未发生 = 页面必然还在）
+    const vis = await app.evaluate(
+      () =>
+        (globalThis as { __setVisible?: boolean[]; __viewPatched?: boolean }).__setVisible ?? [],
+    );
+    const patched = await app.evaluate(
+      () => (globalThis as { __viewPatched?: boolean }).__viewPatched ?? false,
+    );
+    expect(patched).toBe(true); // 视图存在（防空探针假绿）
+    expect(vis).not.toContain(false);
 
     // 选择链路：历史=[second, first]（最新在前）→ 点第二项（=first）的 click 回调——
     // 与 Electron 派发用户点击执行的是同一处理器（OS 渲染/路由属 Electron 契约，
