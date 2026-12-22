@@ -87,8 +87,13 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
       if (!registry.get(tabId)) throw new Error('标签不存在');
       return { ok: true } as const; // feature 标签：忽略而非报错
     }
-    // 终端标签：先杀 pty（防孤儿进程），再走统一的接力/销毁/同步
-    if (closing?.kind === 'terminal') deps.terminal.kill(tabId);
+    // 终端标签：pty.kill 不进 IPC 关键路径（2026-12-22 用户反馈"关闭卡顿"归因：
+    // 探针三轮实测关闭链路 invoke=32~46ms 其中 kill≈30ms 为大头——conhost 树终止在
+    // 慢机/杀软下可达数百 ms，用户点击到标签消失全程等它）。setImmediate 下一宏任务即杀：
+    // 防孤儿语义不变——ptys 条目在 kill 执行前仍在册，若用户随即退出，before-quit→killAll
+    // 会同步补杀（kill 幂等）；同标签无重入路径（标签已从注册表摘除，无法再 spawn）；
+    // kill 窗口内 pty 自然退出 → onExit 对已删标签由 index.ts 的 if(tab) 守卫空转。
+    if (closing?.kind === 'terminal') setImmediate(() => deps.terminal.kill(tabId));
     // 先接力、后销毁：follow 必须在旧目标仍可询时采样意图（销毁后 getState
     // 返回 open:false 会早退丢接力——评审发现的顺序缺陷）；relay 内部会等
     // 旧面板异步关闭落定，与随后的 destroy 无竞态（isDestroyed 分支兜底）。

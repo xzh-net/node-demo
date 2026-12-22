@@ -202,31 +202,53 @@ test('终端字体/字号：settings → xterm options 热更新（keep-alive �
     await window.locator('nav[data-testid="rail"]').getByRole('button', { name: '终端' }).click();
     await expect(window.locator('.xterm')).toBeVisible();
 
-    // 找到 xterm 内联了字体样式的元素（measure/rows 容器随 options 更新）
-    const readFont = (): Promise<{ family: string; size: string } | null> =>
-      window.evaluate(() => {
-        const root = document.querySelector('.xterm');
-        if (!root) return null;
-        const hit = [root, ...root.querySelectorAll('*')].find(
-          el => (el as HTMLElement).style.fontFamily,
-        ) as HTMLElement | undefined;
-        return hit
-          ? { family: hit.style.fontFamily, size: hit.style.fontSize }
-          : null;
-      });
-
     await invokeOn(window, 'settings:update', { terminal: { fontFamily: 'Consolas', fontSize: 18 } });
-    await expect.poll(async () => (await readFont())?.family ?? '').toContain('Consolas');
-    await expect.poll(async () => (await readFont())?.size ?? '').toBe('18px');
+    await expect.poll(async () => (await readFont(window))?.family ?? '').toContain('Consolas');
+    await expect.poll(async () => (await readFont(window))?.size ?? '').toBe('18px');
 
     // 复位 → 回退内置栈与默认字号
     await invokeOn(window, 'settings:update', { terminal: { fontFamily: '', fontSize: 13 } });
-    await expect.poll(async () => (await readFont())?.family ?? '').toContain('Cascadia Code');
-    await expect.poll(async () => (await readFont())?.size ?? '').toBe('13px');
+    await expect.poll(async () => (await readFont(window))?.family ?? '').toContain('Cascadia Code');
+    await expect.poll(async () => (await readFont(window))?.size ?? '').toBe('13px');
   } finally {
     await app.close();
   }
 });
+
+test('终端字体/字号：设置先于打开 → 新开终端即应用（创建期读设置，2026-12-22 用户反馈）', async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'shellbench-termfont-new'));
+  const app = await electron.launch({
+    args: ['.'],
+    env: { ...process.env, SHELLBENCH_USER_DATA_DIR: userData },
+  });
+
+  try {
+    const window = await waitForMainWindow(app);
+    // 先写设置（此时无终端实例，热更新 effect 无处可施）→ 再开终端
+    await invokeOn(window, 'settings:update', { terminal: { fontFamily: 'Consolas', fontSize: 18 } });
+    await window.locator('nav[data-testid="rail"]').getByRole('button', { name: '终端' }).click();
+    await expect(window.locator('.xterm')).toBeVisible();
+
+    // 新开实例必须直接吃到设置（回归：构造期硬编码 13 → 热更新 effect 因 termRef 为空早退、
+    // 且 terminal 引用不再变化 → 永远停在默认值）
+    await expect.poll(async () => (await readFont(window))?.size ?? '').toBe('18px');
+    await expect.poll(async () => (await readFont(window))?.family ?? '').toContain('Consolas');
+  } finally {
+    await app.close();
+  }
+});
+
+/** xterm 内联字体样式的元素（measure/rows 容器随 options 更新）——两个字体用例共用。 */
+function readFont(window: import('@playwright/test').Page): Promise<{ family: string; size: string } | null> {
+  return window.evaluate(() => {
+    const root = document.querySelector('.xterm');
+    if (!root) return null;
+    const hit = [root, ...root.querySelectorAll('*')].find(
+      el => (el as HTMLElement).style.fontFamily,
+    ) as HTMLElement | undefined;
+    return hit ? { family: hit.style.fontFamily, size: hit.style.fontSize } : null;
+  });
+}
 
 test('恢复上次标签：开启 → web 标签 → 重启恢复且地址栏可见 URL；关闭后不再恢复', async () => {
   const userData = await mkdtemp(join(tmpdir(), 'shellbench-restore-'));

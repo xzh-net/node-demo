@@ -16,6 +16,10 @@ import { useSettingsStore } from '../settings/store.ts';
 import { reportIpcError } from './errors.ts';
 import { resolveDark, terminalPalette } from './terminal-theme.ts';
 
+// 内置字体栈与默认字号（构造期与热更新共用单一来源——D18 设置为空串时的回退）
+const DEFAULT_FONT_FAMILY = 'Cascadia Code, Consolas, ui-monospace, monospace';
+const DEFAULT_FONT_SIZE = 13;
+
 export function TerminalView({ tabId, active }: { tabId: string; active: boolean }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -40,18 +44,22 @@ export function TerminalView({ tabId, active }: { tabId: string; active: boolean
   // 字体热切换（D18，同 theme 的 keep-alive 模式）：options 变更即生效，实例不重建
   useEffect(() => {
     if (!termRef.current || !terminal) return;
-    termRef.current.options.fontFamily =
-      terminal.fontFamily || 'Cascadia Code, Consolas, ui-monospace, monospace';
-    termRef.current.options.fontSize = terminal.fontSize || 13;
+    termRef.current.options.fontFamily = terminal.fontFamily || DEFAULT_FONT_FAMILY;
+    termRef.current.options.fontSize = terminal.fontSize || DEFAULT_FONT_SIZE;
   }, [terminal]);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
+    // 创建期读设置（2026-12-22 用户反馈修复）：本 effect 与上面的热更新 effect 挂载时
+    // 按声明序执行——热更新先跑但 termRef 尚空（早退），随后这里才建实例；若构造写死
+    // 默认值而 terminal 引用此后不再变化，新终端永远停在13。故构造即取当前设置
+    //（getState 取最新值，避免闭包过期；设置晚到时仍由上面的热更新 effect 接管）。
+    const termCfg = useSettingsStore.getState().settings?.terminal;
     const term = new Terminal({
-      fontSize: 13,
-      fontFamily: 'Cascadia Code, Consolas, ui-monospace, monospace',
+      fontSize: termCfg?.fontSize || DEFAULT_FONT_SIZE,
+      fontFamily: termCfg?.fontFamily || DEFAULT_FONT_FAMILY,
       cursorBlink: true,
       // rows 镜像屏文本（e2e 可断言 + 屏幕阅读器可用；DOM 渲染不受影响）
       screenReaderMode: true,
