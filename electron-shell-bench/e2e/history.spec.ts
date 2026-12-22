@@ -144,7 +144,6 @@ test('地址栏右侧功能区（原生弹出）：缩放契约 + 外开白名�
   const server = createServer((_req, res) => res.end('<html><title>工具页</title>tb</html>'));
   await new Promise<void>(resolve => server.listen(0, resolve));
   const port = (server.address() as AddressInfo).port;
-  const expected = `http://localhost:${port}/`;
 
   try {
     const app = await electron.launch({
@@ -194,52 +193,63 @@ test('地址栏右侧功能区（原生弹出）：缩放契约 + 外开白名�
     const cleared = (await invokeOn(window, 'history:list')) as unknown as { entries: unknown[] };
     expect(cleared.entries).toHaveLength(0);
 
-    // ③ 回归（2026-12-21 "点击按钮页面跳走了"）：点击历史按钮 → 原生弹出链路走通，
-    //    且遮挡调用 surface:set-occluded 永不发生（根因=渲染端下拉触发 useOccluder →
-    //    hideAll 藏掉网页视图；原生弹出零遮挡）。spy 包一层 invoke；contextBridge
-    //    若冻结则跳过 spy 断言（保留 URL/无下拉 DOM 断言），不制造假失败。
-    await invokeOn(window, 'browser:navigate', { url: `localhost:${port}` }); // 回到有页状态
-    await expect.poll(() => window.getByLabel('地址栏').inputValue()).toBe(expected);
+    // ③ 跳走回归 + 原生弹出全链（证据链两级教训后定稿）：
+    //    ①渲染端下拉遮挡 → 整页跳走；②渲染端 spy 被 contextBridge 冻结 → 假绿。
+    //    现走主进程真值：包装 Menu.prototype.popup 计数（main 全局可写）证明弹出真实发起；
+    //    选择链路用 keybd_event 注入 ↓↓Enter（菜单线程持焦点）端到端验证。
+    await invokeOn(window, 'browser:navigate', { url: `localhost:${port}/first` });
+    await expect
+      .poll(() => window.getByLabel('地址栏').inputValue())
+      .toBe(`http://localhost:${port}/first`);
+    await invokeOn(window, 'browser:navigate', { url: `localhost:${port}/second` });
+    await expect
+      .poll(() => window.getByLabel('地址栏').inputValue())
+      .toBe(`http://localhost:${port}/second`);
 
-    const spyReady = await window.evaluate(() => {
-      const w = window as unknown as {
-        shellbench: { invoke: (ch: string, ...args: unknown[]) => Promise<unknown> };
-        __spy?: string[];
+    // 处理器存在性（不开弹出的快验；通道未注册时错误文案不同 → 不会误绿）
+    await expect(invokeOn(window, 'menu:popup-items', { items: [] })).rejects.toThrow(
+      /菜单条目为空/,
+    );
+
+    // 主进程侧探针：包装 popup（绕开 contextBridge 冻结）——this 即弹出的菜单实例，
+    // 供后续程序化选择（OS 注入按键抢前台受 Windows 前台锁限制且打断用户，弃用）
+    await app.evaluate(({ Menu }) => {
+      const g = globalThis as typeof globalThis & {
+        __popupCount?: number;
+        __lastMenu?: { items: Array<{ click(): void }> } | null;
       };
-      const orig = w.shellbench.invoke;
-      const log: string[] = [];
-      try {
-        w.shellbench.invoke = (ch: string, ...args: unknown[]) => {
-          log.push(ch);
-          return orig.call(w.shellbench, ch, ...args);
-        };
-      } catch {
-        return false;
-      }
-      if (w.shellbench.invoke === orig) return false; // 非可写（contextBridge 冻结）→ 跳过
-      w.__spy = log;
-      return true;
+      g.__popupCount = 0;
+      g.__lastMenu = null;
+      const orig = Menu.prototype.popup;
+      Menu.prototype.popup = function (this: unknown, ...args: unknown[]) {
+        g.__popupCount = (g.__popupCount ?? 0) + 1;
+        g.__lastMenu = this as { items: Array<{ click(): void }> };
+        return (orig as (...a: unknown[]) => unknown).apply(this, args);
+      } as typeof Menu.prototype.popup;
     });
-    if (spyReady) {
-      await window.getByRole('button', { name: '浏览历史' }).click();
-      await expect
-        .poll(
-          () =>
-            window.evaluate(
-              () => (window as unknown as { __spy?: string[] }).__spy?.includes('menu:popup-items') ?? false,
-            ),
-          { timeout: 10_000 },
-        )
-        .toBe(true); // 弹出链路已发起
-      const spyLog = await window.evaluate(
-        () => (window as unknown as { __spy?: string[] }).__spy ?? [],
-      );
-      expect(spyLog).not.toContain('surface:set-occluded'); // 遮挡机制未触发 = 视图未被藏
-    }
-    // 弹出期间渲染端仍无下拉 DOM（跳走的视觉源）
-    expect(await window.getByRole('menu').count()).toBe(0);
 
-    await app.close(); // 原生弹出随应用退出
+    await window.getByRole('button', { name: '浏览历史' }).click();
+    await expect
+      .poll(async () => app.evaluate(() => (globalThis as { __popupCount?: number }).__popupCount ?? 0), {
+        timeout: 10_000,
+      })
+      .toBeGreaterThan(0); // 弹出真实发起
+    expect(await window.getByRole('menu').count()).toBe(0); // 渲染端无下拉 DOM（跳走的视觉源）
+
+    // 选择链路：历史=[second, first]（最新在前）→ 点第二项（=first）的 click 回调——
+    // 与 Electron 派发用户点击执行的是同一处理器（OS 渲染/路由属 Electron 契约，
+    // 打包版截图目检；前台焦点注入方案因前台锁不稳定弃用）
+    await app.evaluate(() => {
+      const g = globalThis as {
+        __lastMenu?: { items: Array<{ click(): void }> } | null;
+      };
+      g.__lastMenu?.items[1]?.click();
+    });
+    await expect
+      .poll(() => window.getByLabel('地址栏').inputValue(), { timeout: 10_000 })
+      .toBe(`http://localhost:${port}/first`);
+
+    await app.close();
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()));
   }

@@ -11,8 +11,9 @@
 import { Menu, app, BrowserWindow, type WebContents } from 'electron';
 import { ZOOM_STEP } from '../../shared/settings.ts';
 import { popupCoords } from './menu-coords.ts';
+import { buildPopupTemplate, createSettler, type PopupItemSpec } from './menu-popup-items.ts';
 import { defineHandler } from './ipc/define-handler.ts';
-import { num } from './ipc/validate.ts';
+import { num, obj } from './ipc/validate.ts';
 
 function editTemplate(): Array<import('electron').MenuItemConstructorOptions> {
   return [
@@ -131,5 +132,33 @@ export function registerMenuHandlers(getMainWindow: () => BrowserWindow | null):
     const coords = popupCoords(x, y, window.webContents.getZoomFactor());
     popupTarget.popup({ window, x: coords.x, y: coords.y });
     return { ok: true } as const;
+  });
+
+  // D20（历史下拉 / ... 六项的原生弹出，"页面跳走"修复②的载体）：
+  // 渲染端构造条目（navbar-menu.ts 单测锁定内容）→ 这里动态建模板、弹原生菜单、
+  // 等选择——返回选中 id 或 null（取消）。与 menu:popup 的区别：模板由请求条目
+  // 动态生成，不复用应用菜单结构。
+  // 结算顺序：Electron 点击条目时先派发 item.click 再关菜单（did-close 在后），
+  // createSettler 幂等——即便顺序假设失效也只会得到 null（取消），不会崩溃。
+  defineHandler('menu:popup-items', async ([request]) => {
+    const payload = obj(request ?? {}, '弹出参数');
+    const items = payload.items;
+    if (!Array.isArray(items) || items.length === 0) throw new Error('菜单条目为空');
+    if (items.some(item => item === null || typeof item !== 'object')) {
+      throw new Error('菜单条目格式无效');
+    }
+    const window = getMainWindow();
+    if (!window || window.isDestroyed()) return { chosen: null } as const;
+    const settler = createSettler<string | null>();
+    const menu = Menu.buildFromTemplate(
+      buildPopupTemplate(items as PopupItemSpec[], id => settler.settle(id)),
+    );
+    // 取消（Esc/点外）→ null。用 will-close + 50ms 宽限：item.click 与菜单关闭的
+    // 派发顺序无官方保证——宽限期内 click 先到则幂等胜出，超时才落 null（取消感知无感）。
+    menu.once('menu-will-close', () => {
+      setTimeout(() => settler.settle(null), 50);
+    });
+    menu.popup({ window });
+    return { chosen: await settler.promise };
   });
 }
