@@ -66,24 +66,22 @@ test('元素选择：按钮/提示 → 注入 → 悬停高亮 → 点选弹评�
     await expect.poll(() => viewEval<boolean>('!!window.__sbPick')).toBe(true);
 
     // ③ 悬停目标元素（合成 mousemove）→ 高亮 + tag 尺寸标签
-    const point = await viewEval<{ x: number; y: number }>(
-      `(() => { const r = document.getElementById('t').getBoundingClientRect();
-         return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`,
-    );
-    await viewEval(
-      `window.dispatchEvent(new MouseEvent('mousemove', { clientX: ${point.x}, clientY: ${point.y}, bubbles: true }))`,
-    );
+    // 派发与读取必须同一 evaluate 原子完成——两段式之间若插入 scroll/重排事件，
+    // 会触发 hide() 造成偶发假败（全量跑挂/单跑过的实测教训）
     const hover = await viewEval<{ hl: string; label: string }>(
-      `(() => { const e = document.getElementById('sb-pick-hl');
+      `(() => { const r = document.getElementById('t').getBoundingClientRect();
+         window.dispatchEvent(new MouseEvent('mousemove', { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true }));
+         const e = document.getElementById('sb-pick-hl');
          const l = document.getElementById('sb-pick-label');
          return { hl: e ? e.style.display : 'missing', label: l ? l.textContent : '' }; })()`,
     );
     expect(hover.hl).toBe('block');
     expect(hover.label).toContain('h1');
 
-    // ④ 点选（合成 click）→ 截获点击、退出选择态、弹评论框
+    // ④ 点选（合成 click，同原子模式）→ 截获点击、退出选择态、弹评论框
     await viewEval(
-      `window.dispatchEvent(new MouseEvent('click', { clientX: ${point.x}, clientY: ${point.y}, bubbles: true, cancelable: true }))`,
+      `(() => { const r = document.getElementById('t').getBoundingClientRect();
+         window.dispatchEvent(new MouseEvent('click', { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true })); })()`,
     );
     const box = await viewEval<{ cap: string; buttons: string[]; title: string }>(
       `(() => { const b = document.getElementById('sb-pick-box');

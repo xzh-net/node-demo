@@ -98,6 +98,9 @@ export class TabHost {
     contents.on('did-navigate', () => {
       this.deps.onHistory?.(contents.getURL()); // D20：主框架导航 → 记历史（白名单在 store）
       patch({ url: displayUrl(contents.getURL()), loading: false });
+      // 视图让位回程（同族缺口，2026-12-22）：回退到 about:blank 等路径会把 url 清空——
+      // 可见性必须跟着注册表状态走（无 url → 隐藏让位给「最近」面板），否则面板被视图盖住
+      this.sync(this.deps.registry.snapshot());
     });
     contents.on('did-navigate-in-page', () => {
       patch({ url: displayUrl(contents.getURL()) });

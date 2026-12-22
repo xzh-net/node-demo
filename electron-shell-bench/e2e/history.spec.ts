@@ -9,6 +9,102 @@ import { join } from 'node:path';
 import { expect, test, _electron as electron, type Page } from '@playwright/test';
 import { waitForMainWindow } from './helpers.ts';
 
+test('视图让位回程：空白标签导航后视图立即显示（地址回车/面板点击）+ 回退到空白即隐藏', async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'shellbench-reveal-'));
+  // /slow 3 秒后才响应：揭示必须发生在提交前（乐观显示），否则慢站点长时间露工作台
+  const server = createServer((req, res) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    const slow = (req.url ?? '').includes('slow');
+    const body = `<html><head><title>${slow ? '慢页' : '快页'}</title></head><body>${slow ? 'slow' : 'fast'}</body></html>`;
+    if (slow) setTimeout(() => res.end(body), 3000);
+    else res.end(body);
+  });
+  await new Promise<void>(resolve => server.listen(0, resolve));
+  const port = (server.address() as AddressInfo).port;
+
+  try {
+    const app = await electron.launch({
+      args: ['.'],
+      env: { ...process.env, SHELLBENCH_USER_DATA_DIR: userData },
+    });
+    const window = await waitForMainWindow(app);
+
+    // 视图可见性探针：包装当前所有视图实例的 setVisible（主进程真值；重装即重置记录）
+    const installSpy = (): Promise<boolean> =>
+      app.evaluate(({ BrowserWindow }) => {
+        const main = BrowserWindow.getAllWindows().find(w =>
+          w.webContents.getURL().includes('shellbench://'),
+        );
+        if (!main) return false;
+        const g = globalThis as typeof globalThis & { __vis?: boolean[] };
+        g.__vis = [];
+        for (const child of main.contentView.children) {
+          const view = child as { webContents?: unknown; setVisible?: (v: boolean) => void };
+          if (view.webContents === undefined || typeof view.setVisible !== 'function') continue;
+          if ((view as { __wrapped?: boolean }).__wrapped) continue;
+          (view as { __wrapped?: boolean }).__wrapped = true;
+          const orig = view.setVisible.bind(view);
+          view.setVisible = (v: boolean) => {
+            g.__vis?.push(v);
+            orig(v);
+          };
+        }
+        return true;
+      });
+    const visCalls = (): Promise<boolean[]> =>
+      app.evaluate(
+        () => (globalThis as { __vis?: boolean[] }).__vis ?? [],
+      );
+
+    // 播种历史（快页）：开 web 标签并导航成功（创建分支自带 sync，此步不测揭示）
+    await invokeOn(window, 'browser:navigate', { url: `localhost:${port}/fast` });
+    await expect
+      .poll(
+        async () => {
+          const r = (await invokeOn(window, 'history:list')) as unknown as { entries: unknown[] };
+          return r.entries.length;
+        },
+        { timeout: 15_000 },
+      )
+      .toBeGreaterThan(0);
+
+    // ① 地址栏回车（空白标签 → 慢页）：揭示必须在提交前发生（3s 慢页 vs 1.5s 超时）
+    await invokeOn(window, 'tabs:open', {});
+    expect(await installSpy()).toBe(true);
+    await window.getByLabel('地址栏').fill(`localhost:${port}/slow`);
+    await window.getByLabel('地址栏').press('Enter');
+    await expect
+      .poll(async () => (await visCalls()).includes(true), { timeout: 1_500 })
+      .toBe(true); // 提交前视图已显示（无 syncHost 修复时此处必失败）
+
+    // ② 面板点击（新空白标签 → 快页条目）
+    await invokeOn(window, 'tabs:open', {});
+    await expect(window.getByTestId('recent-panel')).toBeVisible();
+    expect(await installSpy()).toBe(true);
+    await window
+      .getByTestId('recent-panel')
+      .getByRole('button')
+      .first()
+      .click();
+    await expect
+      .poll(async () => (await visCalls()).includes(true), { timeout: 2_000 })
+      .toBe(true);
+
+    // ③ 回退到 about:blank → url 清空 → 视图必须隐藏（did-navigate 清 url 的 sync 回程）
+    expect(
+      ((await invokeOn(window, 'browser:back')) as unknown as { ok: boolean }).ok,
+    ).toBe(true);
+    await expect
+      .poll(async () => (await visCalls()).includes(false), { timeout: 5_000 })
+      .toBe(true);
+    await expect(window.getByTestId('recent-panel')).toBeVisible(); // 渲染端也回到面板态
+
+    await app.close();
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});
+
 function invokeOn(page: Page, channel: string, ...args: unknown[]): Promise<Record<string, unknown>> {
   return page.evaluate(
     ([targetChannel, targetArgs]) => {

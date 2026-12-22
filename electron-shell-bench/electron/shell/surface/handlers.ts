@@ -119,6 +119,10 @@ export function registerSurfaceHandlers(deps: SurfaceDeps): void {
       const view = deps.getHost()?.getActiveView(active.id);
       if (view) {
         registry.update(active.id, { url, loading: true });
+        syncHost(); // 视图让位回程（D20 缺口，2026-12-22 用户实测）：空白标签的视图处于
+        // 隐藏态，导航写入 url 后必须立刻 sync 重显——否则地址/标题已更新而视图不出现，
+        // 露出宿主页（"点一下选项卡才恢复" = tabs:activate 补跑了 sync）。要发生在
+        // loadURL 提交前（乐观显示），慢站点才不会长时间露工作台
         void view.webContents.loadURL(url);
         return { ok: true as const, tabId: active.id };
       }
