@@ -6,6 +6,9 @@
 
 let trustedOrigin: string | null = null;
 let trustedPathname: string | null = null;
+// D23：登记在册的自有应用文档（如自绘菜单弹窗 menu-popup.html）——同 origin 前提不变，
+// 只是允许多个 pathname；未登记的同 origin 文档仍 fail-closed（防本地页面混入）。
+const extraPathnames = new Set<string>();
 
 export function setTrustedEntryUrl(url: string): void {
   try {
@@ -19,10 +22,16 @@ export function setTrustedEntryUrl(url: string): void {
   }
 }
 
-/** 仅测试使用：清除信任基准，回到 boot 期语义。 */
+/** 登记额外可信应用文档 pathname（同 origin 限定）。 */
+export function addTrustedPathname(pathname: string): void {
+  extraPathnames.add(pathname);
+}
+
+/** 仅测试使用：清除信任基准（含额外 pathname），回到 boot 期语义。 */
 export function clearTrustedEntry(): void {
   trustedOrigin = null;
   trustedPathname = null;
+  extraPathnames.clear();
 }
 
 export function isAuthorizedSender(senderUrl: string | null | undefined): boolean {
@@ -30,7 +39,10 @@ export function isAuthorizedSender(senderUrl: string | null | undefined): boolea
   if (!senderUrl) return false; // 固定后缺 URL：fail-closed
   try {
     const sender = new URL(senderUrl);
-    return sender.origin === trustedOrigin && sender.pathname === trustedPathname;
+    return (
+      sender.origin === trustedOrigin &&
+      (sender.pathname === trustedPathname || extraPathnames.has(sender.pathname))
+    );
   } catch {
     return false;
   }

@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { clearTrustedEntry, isAuthorizedSender, setTrustedEntryUrl } from './authorize.ts';
+import {
+  addTrustedPathname,
+  clearTrustedEntry,
+  isAuthorizedSender,
+  setTrustedEntryUrl,
+} from './authorize.ts';
 
 afterEach(() => {
   clearTrustedEntry();
@@ -40,5 +45,35 @@ describe('IPC 发送方鉴权', () => {
   it('非法入口 URL 视同未固定', () => {
     setTrustedEntryUrl('::::');
     expect(isAuthorizedSender('http://anywhere.example/')).toBe(true);
+  });
+
+  // D23 自绘菜单弹窗：popup.html 是我们自己的应用文档，需登记后放行（同 origin 前提不变）。
+  // 登记的是**完整 pathname**——运行时用 new URL(相对名, 入口URL).pathname 派生
+  // （file:// 得 /D:/.../menu-popup.html，shellbench:// 得 /menu-popup.html）。
+  it('登记的额外应用文档放行（menu-popup.html），未登记的同 origin 文档仍拒绝', () => {
+    const entry = 'file:///D:/app/dist/index.html';
+    setTrustedEntryUrl(entry);
+    addTrustedPathname(new URL('menu-popup.html', entry).pathname);
+    expect(isAuthorizedSender('file:///D:/app/dist/menu-popup.html#items=%5B%5D')).toBe(true);
+    expect(isAuthorizedSender('file:///D:/app/dist/evil.html')).toBe(false); // 未登记仍 fail-closed
+    expect(isAuthorizedSender('file:///D:/app/dist/menu-popup.html/../evil.html')).toBe(false);
+  });
+
+  it('额外 pathname 不豁免 origin（同 path 异 origin 拒绝）', () => {
+    const entry = 'file:///D:/app/dist/index.html';
+    setTrustedEntryUrl(entry);
+    addTrustedPathname(new URL('menu-popup.html', entry).pathname);
+    expect(isAuthorizedSender('https://evil.example/menu-popup.html')).toBe(false);
+    expect(isAuthorizedSender('file:///evil/dist/menu-popup.html')).toBe(false);
+  });
+
+  it('清除信任基准时连同额外 pathname 一并清除', () => {
+    const entry = 'file:///D:/app/dist/index.html';
+    setTrustedEntryUrl(entry);
+    addTrustedPathname(new URL('menu-popup.html', entry).pathname);
+    clearTrustedEntry();
+    expect(isAuthorizedSender('file:///D:/app/dist/menu-popup.html')).toBe(true); // 回 boot 期语义
+    setTrustedEntryUrl(entry);
+    expect(isAuthorizedSender('file:///D:/app/dist/menu-popup.html')).toBe(false); // 额外登记已清
   });
 });

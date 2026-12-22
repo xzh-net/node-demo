@@ -63,6 +63,13 @@ export default defineConfig({
   build: {
     outDir: '../dist',
     emptyOutDir: true,
+    // 多页：主壳 index + D23 自绘菜单弹窗 menu-popup（产物 dist/menu-popup.html）
+    rollupOptions: {
+      input: {
+        main: at('./src/index.html'),
+        'menu-popup': at('./src/menu-popup.html'),
+      },
+    },
   },
   plugins: [
     react(),

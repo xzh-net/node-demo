@@ -6,7 +6,7 @@
 import { app, BrowserWindow, session } from 'electron';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { setTrustedEntryUrl } from './ipc/authorize.ts';
+import { addTrustedPathname, setTrustedEntryUrl } from './ipc/authorize.ts';
 import { defineHandler } from './ipc/define-handler.ts';
 import { logError, logInfo } from './logging.ts';
 import { openExternalSafely } from './safe-open.ts';
@@ -17,9 +17,17 @@ const REVEAL_TIMEOUT_MS = 10_000;
 const REVEAL_ASSERT_MS = 1_000;
 const CRASH_RELOAD_LIMIT = 1;
 
-const PRELOAD_PATH = fileURLToPath(new URL('./preload.cjs', import.meta.url));
+export const PRELOAD_PATH = fileURLToPath(new URL('./preload.cjs', import.meta.url));
 
 let cspApplied = false;
+
+// 当前入口文档地址（devUrl ?? prodUrl）——D23 自绘菜单弹窗按它同源派生文档 URL
+let currentEntryUrl: string | null = null;
+
+/** 入口文档地址（boot 完成后非 null）；弹窗等同源文档用 new URL(相对名, entry) 派生。 */
+export function appEntryUrl(): string | null {
+  return currentEntryUrl;
+}
 
 /**
  * dev 用 onHeadersReceived 动态注入 CSP（http 下有效；非 meta 标签：
@@ -129,6 +137,9 @@ export async function createMainWindow(options: MainWindowOptions): Promise<Brow
   // 唯一可信入口：在加载前固定，之后所有 IPC 调用都对齐这份基准（authorize.ts）
   const entryUrl = options.devUrl ?? options.prodUrl;
   setTrustedEntryUrl(entryUrl);
+  currentEntryUrl = entryUrl;
+  // D23：自绘菜单弹窗是同源应用文档，登记其 pathname（dev/prod 同法派生）
+  addTrustedPathname(new URL('menu-popup.html', entryUrl).pathname);
 
   // 揭示三路兜底：ready-to-show / 10s 超时 / load 完成（或失败）——幂等汇聚。
   // 任一路先到先显，另两路 no-op；load 失败也显示窗口（"空白也比看不见强"）。

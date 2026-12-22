@@ -53,16 +53,21 @@ export interface IpcMap {
   // 自绘标题栏菜单：list 返回顶层菜单标签（渲染端零硬编码），popup 在指定坐标弹原生子菜单
   'menu:list': { args: []; result: { items: Array<{ index: number; label: string }> } };
   'menu:popup': { args: [request: { index: number; x: number; y: number }]; result: { ok: true } };
-  /** D20 修复（2026-12-21）：任意条目集的原生弹出（页面零遮挡），返回选中项 id 或 null（取消）。
+  /** D20/D23：任意条目集的菜单弹出——D23 起为**自绘弹窗窗口**（浅灰置灰样式可控、
+   *  e2e 可真实点击；独立子窗口浮于网页之上，无遮挡"跳走"问题）。
+   *  at = 触发按钮右下角（渲染端 CSS px，主进程换算屏幕 DIP）；缺省锚到光标。
    *  条目结构与 src/features/shell/navbar-menu.ts 的 MenuItemSpec 结构兼容（shared 不反向依赖 src，按形约定） */
   'menu:popup-items': {
     args: [
       request: {
         items: Array<{ id?: string; label?: string; enabled?: boolean; separator?: boolean }>;
+        at?: { x: number; y: number };
       },
     ];
     result: { chosen: string | null };
   };
+  /** D23：弹窗内结算选择（id=条目 id；null=取消/Esc）；无待选弹窗 → ok:false（幂等） */
+  'menu:choose': { args: [choice: { id: string | null }]; result: { ok: boolean } };
 
   'tabs:get': { args: []; result: TabsSnapshot };
   'tabs:open': {

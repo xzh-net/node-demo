@@ -8,12 +8,13 @@
 //   新建标签等本地快捷键由渲染端处理（shared/shortcuts.ts 匹配）；
 //   F12 同理由渲染端独占（菜单只保留 toggleDevTools 的默认 Ctrl+Shift+I）
 
-import { Menu, app, BrowserWindow, type WebContents } from 'electron';
+import { Menu, app, BrowserWindow, screen, type WebContents } from 'electron';
 import { ZOOM_STEP } from '../../shared/settings.ts';
 import { popupCoords } from './menu-coords.ts';
-import { buildPopupTemplate, createSettler, type PopupItemSpec } from './menu-popup-items.ts';
+import { popupWindowBounds } from './menu-popup-window.ts';
 import { defineHandler } from './ipc/define-handler.ts';
-import { num, obj } from './ipc/validate.ts';
+import { nonEmptyStr, num, obj } from './ipc/validate.ts';
+import { appEntryUrl, PRELOAD_PATH } from './window.ts';
 
 function editTemplate(): Array<import('electron').MenuItemConstructorOptions> {
   return [
@@ -134,12 +135,19 @@ export function registerMenuHandlers(getMainWindow: () => BrowserWindow | null):
     return { ok: true } as const;
   });
 
-  // D20（历史下拉 / ... 六项的原生弹出，"页面跳走"修复②的载体）：
-  // 渲染端构造条目（navbar-menu.ts 单测锁定内容）→ 这里动态建模板、弹原生菜单、
-  // 等选择——返回选中 id 或 null（取消）。与 menu:popup 的区别：模板由请求条目
-  // 动态生成，不复用应用菜单结构。
-  // 结算顺序：Electron 点击条目时先派发 item.click 再关菜单（did-close 在后），
-  // createSettler 幂等——即便顺序假设失效也只会得到 null（取消），不会崩溃。
+  // D23（自绘菜单弹窗，取代 D20 原生弹出；"没有置灰"根治）：
+  // 原生菜单禁用态 = 系统灰度、无样式 API（实测画不出参考图的浅灰），且菜单项
+  // 无法被 e2e 点击（平台盲区）→ 独立透明子窗口 + 自绘卡片：置灰样式完全可控、
+  // 菜单项 e2e 可真实点击；子窗口浮于网页之上，天然无 D20"渲染端下拉遮挡跳走"问题。
+  // 结算：点选 → menu:choose(id)；Esc/失焦/外部点击 → 关窗即取消（幂等，单例防误杀）。
+  let pendingChoose: ((id: string | null) => void) | null = null;
+  let popupWindow: BrowserWindow | null = null;
+  const settleChoose = (id: string | null): void => {
+    const resolve = pendingChoose;
+    pendingChoose = null;
+    resolve?.(id);
+  };
+
   defineHandler('menu:popup-items', async ([request]) => {
     const payload = obj(request ?? {}, '弹出参数');
     const items = payload.items;
@@ -147,18 +155,109 @@ export function registerMenuHandlers(getMainWindow: () => BrowserWindow | null):
     if (items.some(item => item === null || typeof item !== 'object')) {
       throw new Error('菜单条目格式无效');
     }
-    const window = getMainWindow();
-    if (!window || window.isDestroyed()) return { chosen: null } as const;
-    const settler = createSettler<string | null>();
-    const menu = Menu.buildFromTemplate(
-      buildPopupTemplate(items as PopupItemSpec[], id => settler.settle(id)),
+    const main = getMainWindow();
+    const entry = appEntryUrl();
+    if (!main || main.isDestroyed() || !entry) return { chosen: null } as const;
+
+    // 单例：先结算并销毁旧弹窗（旧窗 closed 回调只认"当前窗口"，不会误杀新 pending）
+    settleChoose(null);
+    if (popupWindow && !popupWindow.isDestroyed()) popupWindow.destroy();
+    popupWindow = null;
+
+    // 锚点：渲染端传按钮右下角（CSS px → 屏幕 DIP = 窗口原点 + ×zoomFactor，D12 同源换算）；
+    // 缺省锚到系统光标
+    const at = payload.at as { x: unknown; y: unknown } | undefined;
+    let anchor: { x: number; y: number };
+    if (
+      at &&
+      typeof at.x === 'number' &&
+      typeof at.y === 'number' &&
+      Number.isFinite(at.x) &&
+      Number.isFinite(at.y)
+    ) {
+      const winBounds = main.getBounds();
+      const zoom = main.webContents.getZoomFactor();
+      anchor = { x: winBounds.x + at.x * zoom, y: winBounds.y + at.y * zoom };
+    } else {
+      anchor = screen.getCursorScreenPoint();
+    }
+    const rows = items.length;
+    const separators = items.filter(
+      item => (item as { separator?: boolean }).separator === true,
+    ).length;
+    const rect = popupWindowBounds(
+      anchor,
+      rows,
+      separators,
+      screen.getDisplayNearestPoint(anchor).workArea,
     );
-    // 取消（Esc/点外）→ null。用 will-close + 50ms 宽限：item.click 与菜单关闭的
-    // 派发顺序无官方保证——宽限期内 click 先到则幂等胜出，超时才落 null（取消感知无感）。
-    menu.once('menu-will-close', () => {
-      setTimeout(() => settler.settle(null), 50);
+
+    const popup = new BrowserWindow({
+      ...rect,
+      show: false,
+      frame: false,
+      resizable: false,
+      movable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      focusable: true,
+      transparent: true,
+      hasShadow: false,
+      webPreferences: {
+        preload: PRELOAD_PATH,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        devTools: true,
+      },
     });
-    menu.popup({ window });
-    return { chosen: await settler.promise };
+    popup.setMenuBarVisibility(false);
+    popupWindow = popup;
+
+    // 主窗口重获焦点 = 用户点到外部 → 关闭（popup 自身 blur 双保险，覆盖从未聚焦的情形）
+    const closeOnMainFocus = (): void => {
+      if (!popup.isDestroyed()) popup.close();
+    };
+    main.on('focus', closeOnMainFocus);
+
+    const chosen = await new Promise<string | null>(resolve => {
+      pendingChoose = resolve;
+      popup.once('closed', () => {
+        if (popupWindow === popup) {
+          popupWindow = null;
+          settleChoose(null); // 未经选择就关闭 → 取消
+        }
+      });
+      popup.on('blur', () => {
+        if (!popup.isDestroyed()) popup.close();
+      });
+      const doc = `${new URL('menu-popup.html', entry).href}#${encodeURIComponent(JSON.stringify(items))}`;
+      void popup
+        .loadURL(doc)
+        .then(() => {
+          if (!popup.isDestroyed()) {
+            popup.show();
+            popup.focus();
+          }
+        })
+        .catch(() => settleChoose(null));
+    });
+
+    main.removeListener('focus', closeOnMainFocus);
+    if (popupWindow === popup) {
+      if (!popup.isDestroyed()) popup.destroy();
+      popupWindow = null;
+    }
+    return { chosen };
+  });
+
+  // D23：弹窗内结算（点选 = id；Esc/取消 = null）；无待选弹窗 → ok:false（幂等防脏选择）
+  defineHandler('menu:choose', ([choice]) => {
+    const payload = obj(choice ?? {}, '选择参数');
+    const raw = payload.id;
+    const id = raw === null || raw === undefined ? null : nonEmptyStr(raw, '条目 id');
+    if (!pendingChoose) return { ok: false } as const;
+    settleChoose(id);
+    return { ok: true } as const;
   });
 }

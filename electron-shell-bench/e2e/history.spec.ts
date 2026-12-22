@@ -322,10 +322,8 @@ test('地址栏右侧功能区（原生弹出）：缩放契约 + 外开白名�
     const cleared = (await invokeOn(window, 'history:list')) as unknown as { entries: unknown[] };
     expect(cleared.entries).toHaveLength(0);
 
-    // ③ 跳走回归 + 原生弹出全链（证据链两级教训后定稿）：
-    //    ①渲染端下拉遮挡 → 整页跳走；②渲染端 spy 被 contextBridge 冻结 → 假绿。
-    //    现走主进程真值：包装 Menu.prototype.popup 计数（main 全局可写）证明弹出真实发起；
-    //    选择链路用 keybd_event 注入 ↓↓Enter（菜单线程持焦点）端到端验证。
+    // ③ 跳走回归 + D23 自绘弹窗全链（原生菜单平台盲区已消除：弹窗=普通窗口，e2e 可真实点击）
+    //    教训链：渲染端下拉遮挡跳走 → 原生弹出（系统灰不可调、"没有置灰"）→ D23 自绘弹窗。
     await invokeOn(window, 'browser:navigate', { url: `localhost:${port}/first` });
     await expect
       .poll(() => window.getByLabel('地址栏').inputValue())
@@ -340,35 +338,7 @@ test('地址栏右侧功能区（原生弹出）：缩放契约 + 外开白名�
       /菜单条目为空/,
     );
 
-    // 主进程侧探针：包装 popup（绕开 contextBridge 冻结）——this 即弹出的菜单实例，
-    // 供后续程序化选择（OS 注入按键抢前台受 Windows 前台锁限制且打断用户，弃用）
-    await app.evaluate(({ Menu }) => {
-      const g = globalThis as typeof globalThis & {
-        __popupCount?: number;
-        __lastMenu?: { items: Array<{ click(): void }> } | null;
-      };
-      g.__popupCount = 0;
-      g.__lastMenu = null;
-      const orig = Menu.prototype.popup;
-      Menu.prototype.popup = function (this: unknown, ...args: unknown[]) {
-        g.__popupCount = (g.__popupCount ?? 0) + 1;
-        g.__lastMenu = this as { items: Array<{ click(): void }> };
-        return (orig as (...a: unknown[]) => unknown).apply(this, args);
-      } as typeof Menu.prototype.popup;
-    });
-
-    await window.getByRole('button', { name: '更多操作' }).click();
-    await expect
-      .poll(async () => app.evaluate(() => (globalThis as { __popupCount?: number }).__popupCount ?? 0), {
-        timeout: 10_000,
-      })
-      .toBeGreaterThan(0); // 弹出真实发起
-    expect(await window.getByRole('menu').count()).toBe(0); // 渲染端无下拉 DOM（跳走的视觉源）
-
-    // 跳走根因的机制断言：包装视图实例 setVisible——原始 bug = useOccluder →
-    // surface:set-occluded → hideAll → view.setVisible(false) 藏掉网页视图。
-    // **在弹出已开后才装探针**：只监控"菜单打开期间"（过渡窗的无关 false 会误伤，
-    // 2026-12-22 偶发实测），原生弹出期间零 false 调用 = 页面必然还在。
+    // 跳走根因机制探针：包装视图 setVisible——弹窗期间零 false = 页面必然还在
     await app.evaluate(({ BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows().find(x =>
         x.webContents.getURL().includes('shellbench://'),
@@ -391,7 +361,11 @@ test('地址栏右侧功能区（原生弹出）：缩放契约 + 外开白名�
       }
     });
 
-    // 根因机制断言：菜单打开期间视图零隐藏（setVisible(false) 从未发生 = 页面必然还在）
+    await window.getByRole('button', { name: '更多操作' }).click();
+    const popup = await findPopupWindow(app); // D23：弹窗真实出现（可交互窗口）
+    expect(await window.getByRole('menu').count()).toBe(0); // 渲染端无下拉 DOM（跳走的视觉源）
+
+    // 弹窗打开期间视图零隐藏
     const vis = await app.evaluate(
       () =>
         (globalThis as { __setVisible?: boolean[]; __viewPatched?: boolean }).__setVisible ?? [],
@@ -402,14 +376,18 @@ test('地址栏右侧功能区（原生弹出）：缩放契约 + 外开白名�
     expect(patched).toBe(true); // 视图存在（防空探针假绿）
     expect(vis).not.toContain(false);
 
-    // 选择链路：点首项（放大）的 click 回调 = 用户点击后 Electron 执行的同一处理器
-    // → 渲染端 dispatchMore → browser:zoom level+1（历史导航链由「点击导航」用例覆盖）
-    await app.evaluate(() => {
-      const g = globalThis as {
-        __lastMenu?: { items: Array<{ click(): void }> } | null;
-      };
-      g.__lastMenu?.items[0]?.click();
-    });
+    // 弹窗内容 = 六项（有地址；重置缩放 level0 应禁用）
+    const rows = await popup.locator('.row').allTextContents();
+    expect(rows).toEqual(['放大', '缩小', '重置缩放', '复制链接', '在浏览器中打开', '清除历史记录']);
+    // 置灰样式根治点（2026-12-22 用户裁定）：禁用=浅灰 #b6bdc9、可点=近黑 #1f2937
+    expect(await rowColor(popup, /^重置缩放$/)).toBe('rgb(182, 189, 201)');
+    expect(await rowColor(popup, /^清除历史记录$/)).toBe('rgb(31, 41, 55)');
+
+    // 真实点击「放大」→ 弹窗结算关窗 + 渲染端动作（zoom+1）——原生菜单时代不可测的链路
+    await popup
+      .locator('.row', { hasText: /^放大$/ })
+      .click()
+      .catch(ignoreClosed);
     await expect
       .poll(
         async () =>
@@ -417,46 +395,81 @@ test('地址栏右侧功能区（原生弹出）：缩放契约 + 外开白名�
         { timeout: 10_000 },
       )
       .toBe(1);
-    // 弹出期间地址不变（无导航发生）
-    await expect(window.getByLabel('地址栏')).toHaveValue(`http://localhost:${port}/second`);
+    await expect
+      .poll(() => app.windows().some(w => w.url().includes('menu-popup.html')), { timeout: 10_000 })
+      .toBe(false); // 选中即关窗
+    await expect(window.getByLabel('地址栏')).toHaveValue(`http://localhost:${port}/second`); // 无导航
     await invokeOn(window, 'browser:zoom', 'reset'); // 还原
 
-    // ④ 空白标签（无地址）→ ... 菜单除「清除历史记录」外全部禁用
-    //    （原生菜单项不可点击，但 enabled 状态可从主进程菜单实例直读）
+    // Esc 取消链路：再开 → Esc → 关窗、无动作（level 保持 0）
+    await window.getByRole('button', { name: '更多操作' }).click();
+    const popup2 = await findPopupWindow(app);
+    await expect(popup2.locator('.row')).toHaveCount(6); // 就绪后再 Esc（防半死窗口假绿）
+    await popup2.keyboard.press('Escape').catch(ignoreClosed);
+    await expect
+      .poll(() => app.windows().some(w => w.url().includes('menu-popup.html')), { timeout: 10_000 })
+      .toBe(false);
+    expect(
+      ((await invokeOn(window, 'browser:zoom', 'get')) as unknown as { level: number }).level,
+    ).toBe(0);
+
+    // ④ 空白标签（无地址）→ 除「清除历史记录」外全部禁用（样式 + 真实点击清除全链）
     await window.locator('nav[data-testid="rail"]').getByRole('button', { name: '网页' }).click();
     await expect(window.getByTestId('recent-panel')).toBeVisible();
-    const popupBefore = await app.evaluate(
-      () => (globalThis as { __popupCount?: number }).__popupCount ?? 0,
-    );
+    await expect(window.getByText(`localhost:${port}`).first()).toBeVisible(); // 有历史（/first /second）
     await window.getByRole('button', { name: '更多操作' }).click();
+    const popup3 = await findPopupWindow(app);
+    for (const label of [
+      /^放大$/,
+      /^缩小$/,
+      /^重置缩放$/,
+      /^复制链接$/,
+      /^在浏览器中打开$/,
+    ]) {
+      expect(await rowColor(popup3, label)).toBe('rgb(182, 189, 201)'); // 五项全部浅灰
+    }
+    expect(await rowColor(popup3, /^清除历史记录$/)).toBe('rgb(31, 41, 55)'); // 唯一可点
+    await popup3
+      .locator('.row', { hasText: /^清除历史记录$/ })
+      .click()
+      .catch(ignoreClosed);
     await expect
       .poll(
-        async () =>
-          app.evaluate(() => (globalThis as { __popupCount?: number }).__popupCount ?? 0),
+        async () => {
+          const r = (await invokeOn(window, 'history:list')) as unknown as { entries: unknown[] };
+          return r.entries.length;
+        },
         { timeout: 10_000 },
       )
-      .toBeGreaterThan(popupBefore);
-    const menuItems = await app.evaluate(() => {
-      const g = globalThis as {
-        __lastMenu?: {
-          items: Array<{ label?: string; enabled?: boolean; type?: string }>;
-        } | null;
-      };
-      return (g.__lastMenu?.items ?? [])
-        .filter(i => i.type !== 'separator' && typeof i.label === 'string')
-        .map(i => ({ label: i.label, enabled: i.enabled }));
-    });
-    expect(menuItems).toEqual([
-      { label: '放大', enabled: false },
-      { label: '缩小', enabled: false },
-      { label: '重置缩放', enabled: false },
-      { label: '复制链接', enabled: false },
-      { label: '在浏览器中打开', enabled: false },
-      { label: '清除历史记录', enabled: true }, // 唯一可点
-    ]);
+      .toBe(0);
+    await expect(window.getByText('暂无浏览记录')).toBeVisible(); // 面板实时空态
 
     await app.close();
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()));
   }
 });
+
+/** D23 弹窗窗口定位（自绘弹窗=普通 BrowserWindow，可被 Playwright 枚举/交互——原生菜单盲区已消）。 */
+async function findPopupWindow(
+  app: Awaited<ReturnType<typeof electron.launch>>,
+): Promise<Page> {
+  const deadline = Date.now() + 10_000;
+  for (;;) {
+    const found = app.windows().find(w => w.url().includes('menu-popup.html'));
+    if (found) return found;
+    if (Date.now() > deadline) throw new Error('菜单弹窗未出现');
+    await new Promise(resolve => setTimeout(resolve, 150));
+  }
+}
+
+/** 弹窗行的计算颜色（置灰样式断言：禁用 #b6bdc9 浅灰 vs 可点 #1f2937 近黑）。 */
+function rowColor(popup: Page, label: RegExp): Promise<string> {
+  return popup.locator('.row', { hasText: label }).evaluate(el => getComputedStyle(el).color);
+}
+
+/** 弹窗交互的"关窗竞态"容忍：点击/Esc 送达即触发结算销毁，Playwright 应答可能赶上关窗
+ *  报 closed——事件已送达（后续结局断言兜底真实故障），非 closed 错误照常抛。 */
+function ignoreClosed(error: unknown): void {
+  if (!String(error).includes('closed')) throw error;
+}

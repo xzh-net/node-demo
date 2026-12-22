@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>菜单</title>
+    <!-- D23 自绘菜单卡片：透明窗口内放圆角卡片（四周 18px 留白 = menu-popup-window.ts 的
+         MARGIN，容纳 CSS 投影不被裁）。禁用项浅灰 #b6bdc9——原生菜单系统灰不可调，
+         这是"没有置灰"的根治（2026-12-22 用户裁定）。行高/分隔/衬垫与几何常量对齐：
+         ROW_H=30、SEP_H=9（1px 线+上下 4px）、CARD_PAD_Y=6、CARD_W=240。 -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: transparent;
+        overflow: hidden;
+      }
+      #card {
+        position: absolute;
+        left: 18px;
+        top: 18px;
+        right: 18px;
+        bottom: 18px;
+        box-sizing: border-box;
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+        padding: 6px 0;
+        overflow: hidden;
+        font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+        color: #1f2937;
+        user-select: none;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 30px;
+        padding: 0 14px;
+        cursor: pointer;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .row.disabled {
+        color: #b6bdc9; /* 置灰：参考图浅灰（可点 vs 不可点一眼可辨） */
+        cursor: default;
+      }
+      .row:not(.disabled):hover {
+        background: #f3f4f6;
+      }
+      .sep {
+        height: 1px;
+        background: #eef2f7;
+        margin: 4px 0; /* 1 + 4*2 = 9 = SEP_H */
+      }
+    </style>
+  </head>
+  <body>
+    <div id="card"></div>
+    <script type="module" src="/menu-popup/main.ts"></script>
+  </body>
+</html>

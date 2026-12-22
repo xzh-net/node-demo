@@ -73,12 +73,14 @@ export function Navbar() {
     void window.shellbench.invoke('history:clear').catch(reportIpcError);
   };
 
-  // ... 按钮 → 原生弹出六项（打开时取缩放级定灰态；选中 id → dispatchMore）
-  const openMoreMenu = async (): Promise<void> => {
+  // ... 按钮 → D23 自绘弹窗六项（打开时取缩放级定灰态；选中 id → dispatchMore）
+  // at = 按钮右下角（CSS px，主进程换算屏幕 DIP 定位弹窗）
+  const openMoreMenu = async (at: { x: number; y: number }): Promise<void> => {
     try {
       const zoomed = (await window.shellbench.invoke('browser:zoom', 'get')) as { level: number };
       const popup = (await window.shellbench.invoke('menu:popup-items', {
         items: buildMoreItems({ hasUrl: currentUrl !== '', level: zoomed.level }),
+        at,
       })) as { chosen: string | null };
       if (popup.chosen) {
         dispatchMore(popup.chosen, { zoom, copyLink, openExternal, clearHistory });
@@ -165,7 +167,10 @@ export function Navbar() {
           aria-label="更多操作"
           aria-haspopup="menu"
           className={buttonClass}
-          onClick={() => void openMoreMenu()}
+          onClick={e => {
+            const r = e.currentTarget.getBoundingClientRect();
+            void openMoreMenu({ x: r.right, y: r.bottom });
+          }}
         >
           <MoreVertical size={15} strokeWidth={2} aria-hidden="true" />
         </button>
