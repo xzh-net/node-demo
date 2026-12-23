@@ -92,6 +92,9 @@ test('视图让位回程：空白标签导航后视图立即显示（地址回�
       .toBe(true);
 
     // ③ 回退到 about:blank → url 清空 → 视图必须隐藏（did-navigate 清 url 的 sync 回程）
+    // 重置探针（封板审计修复①）：②的 show() 会把兄弟视图的 false 推进数组，不重置则
+    // back 未发生轮询即已满足——把 sync() 删掉也照样绿（评审发现的假绿，零检出力）
+    expect(await installSpy()).toBe(true);
     expect(
       ((await invokeOn(window, 'browser:back')) as unknown as { ok: boolean }).ok,
     ).toBe(true);

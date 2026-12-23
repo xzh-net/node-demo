@@ -6,3 +6,7 @@ release/
 *.tsbuildinfo
 test-results/
 playwright-report/
+
+# 临时探针（审计约定：封板探针不入库）
+/_*.mjs
+/_*.ps1

@@ -120,7 +120,7 @@ test('元素选择：按钮/提示 → 注入 → 悬停高亮 → 点选弹评�
     await expect.poll(() => viewEval<boolean>('!!window.__sbPick')).toBe(false);
     expect(
       await viewEval<boolean>(
-        `!document.getElementById('sb-pick-box') && !document.getElementById('sb-pick-style')`,
+        `!document.getElementById('sb-pick-box') && !document.documentElement.hasAttribute('data-sb-pick')`,
       ),
     ).toBe(true);
 
@@ -160,7 +160,7 @@ test('元素选择：按钮/提示 → 注入 → 悬停高亮 → 点选弹评�
     await expect.poll(() => viewEval<boolean>('!!window.__sbPick')).toBe(false);
     expect(
       await viewEval<boolean>(
-        `!document.getElementById('sb-pick-hl') && !document.getElementById('sb-pick-label') && !document.getElementById('sb-pick-style')`,
+        `!document.getElementById('sb-pick-hl') && !document.getElementById('sb-pick-label') && !document.documentElement.hasAttribute('data-sb-pick')`,
       ),
     ).toBe(true);
 
@@ -168,6 +168,93 @@ test('元素选择：按钮/提示 → 注入 → 悬停高亮 → 点选弹评�
     await window.locator('nav[data-testid="rail"]').getByRole('button', { name: '网页' }).click();
     await expect(window.getByTestId('recent-panel')).toBeVisible();
     await expect(button).toBeDisabled();
+
+    await app.close();
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});
+
+test('严格 CSP 站点（style-src self）：注入样式经主进程 insertCSS 生效不被拦', async () => {
+  // 封板审计修复②的回归锁：2026-12-22/23 实测——页面 <style> 与空<style>+insertRule
+  // 在严格 style-src 下均被拦、adoptedStylesheets API 已不存在；主进程 insertCSS
+  // 浏览器侧注入可用（属性开关 html[data-sb-pick]）。此用例红→绿锁死该结论。
+  const userData = await mkdtemp(join(tmpdir(), 'shellbench-pick-csp-'));
+  const server = createServer((_req, res) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; style-src 'self'; script-src 'self'",
+    );
+    res.end(
+      `<html><head><title>严格CSP</title></head><body><h1 id="t">目标元素</h1></body></html>`,
+    );
+  });
+  await new Promise<void>(resolve => server.listen(0, resolve));
+  const port = (server.address() as AddressInfo).port;
+
+  try {
+    const app = await electron.launch({
+      args: ['.'],
+      env: { ...process.env, SHELLBENCH_USER_DATA_DIR: userData },
+    });
+    const window = await waitForMainWindow(app);
+    const viewEval = <T>(code: string): Promise<T> =>
+      app.evaluate(
+        ({ BrowserWindow }, c) => {
+          const main = BrowserWindow.getAllWindows().find(w =>
+            w.webContents.getURL().includes('shellbench://'),
+          );
+          const view = main?.contentView.children.find(
+            child => (child as { webContents?: unknown }).webContents !== undefined,
+          ) as { webContents: { executeJavaScript(script: string): Promise<unknown> } } | undefined;
+          if (!view) throw new Error('无 web 视图');
+          return view.webContents.executeJavaScript(c as string);
+        },
+        code,
+      ) as Promise<T>;
+
+    await invokeOn(window, 'browser:navigate', { url: `localhost:${port}` });
+    await expect.poll(() => window.getByLabel('地址栏').inputValue()).toBe(`http://localhost:${port}/`);
+    await invokeOn(window, 'comment:toggle-pick');
+    await expect
+      .poll(() =>
+        viewEval<boolean>('!!window.__sbPick').catch(() => false),
+      )
+      .toBe(true);
+
+    // 注入 sheet 生效：高亮轮廓 = 我们的蓝（<style> 被拦时为 currentcolor 默认，此断言红）
+    const hover = await viewEval<{ hl: string; outline: string }>(
+      `(() => { const t = document.getElementById('t'); const r = t.getBoundingClientRect();
+         window.dispatchEvent(new MouseEvent('mousemove', { clientX: r.left + r.width/2, clientY: r.top + r.height/2, bubbles: true }));
+         const e = document.getElementById('sb-pick-hl');
+         const cs = e ? getComputedStyle(e) : null;
+         return { hl: e ? e.style.display : 'missing', outline: cs ? cs.outlineColor : '' }; })()`,
+    );
+    expect(hover.hl).toBe('block');
+    expect(hover.outline).toBe('rgb(37, 99, 235)'); // 注入 sheet 的 #2563eb
+
+    // 评论框：border-radius 来自注入 sheet（被拦时 0px）
+    const box = await viewEval<{ radius: string; sel: string }>(
+      `(() => { const t = document.getElementById('t'); const r = t.getBoundingClientRect();
+         window.dispatchEvent(new MouseEvent('click', { clientX: r.left + r.width/2, clientY: r.top + r.height/2, bubbles: true, cancelable: true }));
+         const b = document.getElementById('sb-pick-box');
+         if (!b) return { radius: 'missing', sel: '' };
+         return { radius: getComputedStyle(b).borderTopLeftRadius, sel: b.querySelector('.sb-sel')?.textContent ?? '' }; })()`,
+    );
+    expect(box.sel).toBe('#t');
+    expect(box.radius).toBe('10px'); // PICK_CSS 卡片圆角（D22 样式）
+    expect(
+      await viewEval<boolean>(`document.documentElement.hasAttribute('data-sb-pick')`),
+    ).toBe(true); // 作用域开关在（样式经 insertCSS 生效的前提）
+
+    // Esc 清理 → 属性开关摘除（样式即时失效）
+    await viewEval(
+      `window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`,
+    );
+    await expect
+      .poll(() => viewEval<boolean>(`document.documentElement.hasAttribute('data-sb-pick')`))
+      .toBe(false);
 
     await app.close();
   } finally {

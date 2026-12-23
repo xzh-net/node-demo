@@ -8,7 +8,7 @@
 import { BrowserWindow, WebContentsView, type WebContents } from 'electron';
 import type { TabRecord, TabsSnapshot } from '../../../shared/tab.ts';
 import { ROW_HEIGHT } from '../../../shared/settings.ts';
-import { PICK_TOGGLE_SCRIPT } from '../comment-pick.ts';
+import { PICK_CSS, PICK_TOGGLE_SCRIPT } from '../comment-pick.ts';
 import { isDevtoolsUndocked } from '../devtools.ts';
 import { logWarn } from '../logging.ts';
 import { openExternalSafely } from '../safe-open.ts';
@@ -223,12 +223,27 @@ export class TabHost {
     return this.views.get(activeId) ?? null;
   }
 
-  /** D21：切换激活 web 视图的元素选择（同一注入脚本反复执行 = 自含 toggle）。
+  /** D21：切换激活 web 视图的元素选择。
+   *  样式走主进程 insertCSS（浏览器侧注入不受页面 CSP 管——2026-12-23 实测定案，
+   *  详见 comment-pick.ts 头注：页面侧两条 CSSOM 旁路在 Chrome148/严格 CSP 下均死），
+   *  每文档只注入一次（data-sb-pick-css 标记随文档消亡，导航后自动重注）；
+   *  脚本本身负责 data-sb-pick 属性开关（关 = 样式即时失效）与全部交互。
    *  返回是否已发起切换（无激活视图/视图已毁 → false，通道回 ok:false）。 */
   togglePick(): boolean {
     const view = this.getActiveView(this.deps.registry.active()?.id ?? null);
     if (!view || view.webContents.isDestroyed()) return false;
-    void view.webContents.executeJavaScript(PICK_TOGGLE_SCRIPT).catch(error => {
+    void (async () => {
+      const marked = await view.webContents
+        .executeJavaScript(`!!document.documentElement.dataset.sbPickCss`)
+        .catch(() => true); // 读取失败 → 跳过注入防重复
+      if (!marked) {
+        await view.webContents.insertCSS(PICK_CSS);
+        await view.webContents.executeJavaScript(
+          `document.documentElement.dataset.sbPickCss = '1'`,
+        );
+      }
+      await view.webContents.executeJavaScript(PICK_TOGGLE_SCRIPT);
+    })().catch(error => {
       logWarn('tab-host', `元素选择脚本执行失败：${String(error)}`);
     });
     return true;

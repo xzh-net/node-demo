@@ -1,43 +1,43 @@
-// D21 元素选择 + 评论框（占位）注入脚本：
-// - WebContentsView 无 preload（外部站点零桥能力，tab-host 决议 D1），选择器必须
-//   整体注入页面主世界自治运行：悬停高亮 → 点选 → 弹评论框 → Esc/按钮清理，
-//   与主进程零通信（toggle 语义由 executeJavaScript 反复执行同一脚本承担）。
-// - 评论功能本身不做（用户裁定）：确定按钮仅 title="占位，待业务接入" + 关闭。
-// - 限制：仅顶层文档（iframe 内不拾取）；浮层配色内联硬编码——外部页面没有
-//   我们的 palette token（注入上下文约束，非 UI 层取色违规）。
-// - 脚本常量以单测锁定契约（无桥泄漏/Esc 清理/占位约定），行为由 e2e 合成事件覆盖。
+// D21 元素选择 + 评论框（占位）注入：
+// - 页面脚本（PICK_TOGGLE_SCRIPT）：元素/监听/定位（element.style 走 CSSOM 行内属性，
+//   实测不被 CSP 拦）+ 开关 documentElement 的 data-sb-pick 属性
+// - 样式（PICK_CSS）：主进程 webContents.insertCSS 浏览器侧注入 + html[data-sb-pick]
+//   作用域前缀——关属性即失效，无需移除样式表
+// - **注入通道三选一的实测定案（2026-12-23 封板审计）**：
+//   ① 页面 <style> 元素：严格 style-src 'self' 站点被拦（sheet=null，实测 BLOCKED）
+//   ② adoptedStylesheets：Chrome148/Electron42 已不存在该 API（实测 undefined）
+//      空 <style>+insertRule：严格 CSP 下 sheet 同样为 null（实测 SHEET-NULL）
+//   ③ 主进程 insertCSS：浏览器侧注入不受页面 CSP 管（实测 key=yes、开关 on/off 生效）→ 采用
+// - 评论功能本身不做（用户裁定）：✓ 仅关闭，title="占位，待业务接入"
+// - 限制：仅顶层文档（iframe 不拾取）；选择态无按钮高亮（页内高亮即反馈）
 
+/** 选择器/评论框样式（作用域开关：仅 html[data-sb-pick] 时生效）。 */
+export const PICK_CSS = `
+html[data-sb-pick] #sb-pick-hl{position:fixed;z-index:2147483646;pointer-events:none;background:rgba(37,99,235,.12);outline:2px solid #2563eb;outline-offset:-1px;border-radius:2px}
+html[data-sb-pick] #sb-pick-label{position:fixed;z-index:2147483646;pointer-events:none;background:#1e293b;color:#fff;font:11px/1.4 ui-monospace,Consolas,monospace;padding:2px 6px;border-radius:4px;white-space:nowrap}
+html[data-sb-pick] #sb-pick-box{position:fixed;z-index:2147483647;width:280px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;box-shadow:0 10px 28px rgba(15,23,42,.2);font:13px/1.5 system-ui,sans-serif;color:#0f172a}
+html[data-sb-pick] #sb-pick-box .sb-head{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #eef2f7;border-left:3px solid #d97706;border-radius:10px 0 0 0}
+html[data-sb-pick] #sb-pick-box .sb-sel{font:12px/1.4 ui-monospace,Consolas,monospace;color:#334155;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[data-sb-pick] #sb-pick-box .sb-body{padding:10px}
+html[data-sb-pick] #sb-pick-box .sb-input{width:100%;box-sizing:border-box;height:30px;border:1px solid #cbd5e1;border-radius:6px;padding:4px 8px;font:13px system-ui,sans-serif;color:#0f172a;outline:none}
+html[data-sb-pick] #sb-pick-box .sb-input:focus{border-color:#2563eb}
+html[data-sb-pick] #sb-pick-box .sb-row{display:flex;justify-content:flex-end;padding:0 10px 10px}
+html[data-sb-pick] #sb-pick-box .sb-ok{width:30px;height:26px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;font:14px system-ui,sans-serif;cursor:pointer;color:#334155}
+html[data-sb-pick] #sb-pick-box .sb-ok:hover{background:#f8fafc}
+`;
+
+/** 注入脚本（页面主世界自治；样式由 PICK_CSS 提供，此处只管结构/定位/开关）。 */
 export const PICK_TOGGLE_SCRIPT = `
 (() => {
   var NS = '__sbPick';
   if (window.__sbPick) { window.__sbPick.off(); return 'off'; }
 
-  var STYLE_ID = 'sb-pick-style';
   var HL_ID = 'sb-pick-hl';
   var LABEL_ID = 'sb-pick-label';
   var BOX_ID = 'sb-pick-box';
 
-  var css = [
-    '#' + HL_ID + '{position:fixed;z-index:2147483646;pointer-events:none;background:rgba(37,99,235,.12);outline:2px solid #2563eb;outline-offset:-1px;border-radius:2px;}',
-    '#' + LABEL_ID + '{position:fixed;z-index:2147483646;pointer-events:none;background:#1e293b;color:#fff;font:11px/1.4 ui-monospace,Consolas,monospace;padding:2px 6px;border-radius:4px;white-space:nowrap;}',
-    '#' + BOX_ID + '{position:fixed;z-index:2147483647;width:280px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;box-shadow:0 10px 28px rgba(15,23,42,.2);font:13px/1.5 system-ui,sans-serif;color:#0f172a;}',
-    '#' + BOX_ID + ' .sb-head{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #eef2f7;border-left:3px solid #d97706;border-radius:10px 0 0 0;}',
-    '#' + BOX_ID + ' .sb-sel{font:12px/1.4 ui-monospace,Consolas,monospace;color:#334155;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
-    '#' + BOX_ID + ' .sb-body{padding:10px;}',
-    '#' + BOX_ID + ' .sb-input{width:100%;box-sizing:border-box;height:30px;border:1px solid #cbd5e1;border-radius:6px;padding:4px 8px;font:13px system-ui,sans-serif;color:#0f172a;outline:none;}',
-    '#' + BOX_ID + ' .sb-input:focus{border-color:#2563eb;}',
-    '#' + BOX_ID + ' .sb-row{display:flex;justify-content:flex-end;padding:0 10px 10px;}',
-    '#' + BOX_ID + ' .sb-ok{width:30px;height:26px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;font:14px system-ui,sans-serif;cursor:pointer;color:#334155;}',
-    '#' + BOX_ID + ' .sb-ok:hover{background:#f8fafc;}'
-  ].join('');
-
-  var style = document.getElementById(STYLE_ID);
-  if (!style) {
-    style = document.createElement('style');
-    style.id = STYLE_ID;
-    style.textContent = css;
-    document.documentElement.appendChild(style);
-  }
+  // 打开作用域开关（样式经主进程 insertCSS 注入，仅在属性存在时生效）
+  document.documentElement.setAttribute('data-sb-pick', '');
 
   var hl = document.createElement('div');
   hl.id = HL_ID;
@@ -159,8 +159,7 @@ export const PICK_TOGGLE_SCRIPT = `
     label.remove();
     var box = document.getElementById(BOX_ID);
     if (box) box.remove();
-    var st = document.getElementById(STYLE_ID);
-    if (st) st.remove();
+    document.documentElement.removeAttribute('data-sb-pick'); // 样式作用域关（即时失效）
     delete window.__sbPick;
   }
 
