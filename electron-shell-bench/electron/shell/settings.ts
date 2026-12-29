@@ -122,7 +122,7 @@ export function registerSettingsHandlers(
     return commit(patch);
   });
 
-  // D18 重置：出厂默认 + 落盘 + 广播（语义只动设置文件，见 spec §5.5）
+  // D18 重置：出厂默认 + 落盘 + 广播（语义只动设置文件，见设计文档 D18——原 spec §5.5 已并入）
   defineHandler('settings:reset', () => {
     store.reset();
     onApplied?.(store.get());

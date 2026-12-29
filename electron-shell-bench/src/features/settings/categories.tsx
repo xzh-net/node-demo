@@ -414,7 +414,7 @@ export function ApplicationCategory({ settings, update }: CategoryProps) {
 // ── 数据与存储（重置设置 D18 接线；恢复上次标签/数据文件夹待接） ──
 
 export function DataCategory({ settings, update }: CategoryProps) {
-  // 重置 = 行内两步确认（spec §5.4：不弹原生框——e2e 无法关闭，会挂测试）
+  // 重置 = 行内两步确认（原 spec §5.4 已并入设计文档：不弹原生框——e2e 无法关闭，会挂测试）
   const [armed, setArmed] = useState(false);
   const armTimer = useRef<number | null>(null);
   useEffect(() => () => {

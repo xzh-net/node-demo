@@ -1,5 +1,5 @@
 // e2e：设置接线批次（D18）——重置设置两步确认回默认、且不影响标签。
-// 通道语义（spec §5.5）：settings:reset 只重置设置文件，标签与窗口状态不动。
+// 通道语义（D18，原 spec §5.5 已并入设计文档）：settings:reset 只重置设置文件，标签与窗口状态不动。
 
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -82,7 +82,7 @@ test('数据文件夹：app:open-user-data 打开 userData 目录返回 ok', asy
       ok: boolean;
       error?: string;
     };
-    expect(result.ok, result.error).toBe(true); // 测试机会短暂弹出资源管理器（spec §7 可接受）
+    expect(result.ok, result.error).toBe(true); // 测试机会短暂弹出资源管理器（原 spec §7 已并入设计文档，可接受）
   } finally {
     await app.close();
   }
