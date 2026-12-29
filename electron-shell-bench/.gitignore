@@ -7,6 +7,9 @@ release/
 test-results/
 playwright-report/
 
-# ��ʱ̽�루���Լ�������̽�벻��⣩
+# ��ʱ̽�루���Լ�������̽�벻��⣩
 /_*.mjs
 /_*.ps1
+
+# superpowers 过程稿（设计/计划过程记录不入库；成果已并入 docs/设计文档.md 与 docs/任务清单.md）
+docs/superpowers/
